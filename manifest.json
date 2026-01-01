@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "name": "FlowSpace - Visual Workspace for ChatGPT",
+  "version": "1.0.0",
+  "description": "Stop going back and forth between ChatGPT and other tools. ",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "host_permissions": [
+    "*://chat.openai.com/*",
+    "*://chatgpt.com/*",
+    "*://*.chatgpt.com/*",
+    "https://api.notion.com/*",
+    "http://localhost:3000/*",
+    "https://fsserver.vercel.app/*"
+  ],
+  "permissions": ["tabs", "scripting", "storage", "identity"],
+  "content_scripts": [
+    {
+      "matches": [
+        "*://chat.openai.com/*",
+        "*://chatgpt.com/*",
+        "*://*.chatgpt.com/*"
+      ],
+      "js": [
+        "toc.content.js",
+        "chat_bookmark.content.js",
+        "floating_menu_shadow.content.js",
+        "collapsable_message.content.js",
+        "open_new_chat.content.js",
+        "pins.content.js",
+        "split_chat.content.js",
+        "chat_search.content.js"
+      ],
+      "css": [
+        "toc.css",
+        "chat_bookmark.css",
+        "floating_menu.css",
+        "collapasble_message.css",
+        "new_chat.css",
+        "pins.css",
+        "chat_search.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "floating_menu.css",
+        "chat_search.css",
+        "src/bootstrap.js",
+        "src/utils/*.js",
+        "src/services/*.js",
+        "src/injection/*.js",
+        "src/sidebar/*.js",
+        "src/sidebar/views/*.js"
+      ],
+      "matches": [
+        "*://chat.openai.com/*",
+        "*://chatgpt.com/*",
+        "*://*.chatgpt.com/*"
+      ]
+    }
+  ]
+}

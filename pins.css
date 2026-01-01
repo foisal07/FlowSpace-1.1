@@ -1,0 +1,83 @@
+/* Button beside ChatGPT's action row (copy/like/dislike/…) */
+.cgpt-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.15);
+  background: transparent;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, opacity .15s;
+}
+.cgpt-pin-btn:hover { background: rgba(255,255,255,0.08); }
+
+/* Icon style to match ChatGPT monochrome action icons */
+.cgpt-pin-btn svg {
+  width: 18px; height: 18px;
+  stroke: #e5e7eb; fill: none; stroke-width: 1.8;
+}
+
+/* Fallback placement when action row isn't found */
+.cgpt-pin-fallback {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  display: flex !important;
+  visibility: visible !important;
+}
+
+/* When pinned, fill a bit but keep the same text color feel */
+.cgpt-pin-btn[data-state="pinned"] svg {
+  fill: rgba(255,255,255,0.18);
+}
+
+/* Right-side slide panel for pinned messages */
+#cgpt-pins-panel {
+  position: fixed;
+  top: 70px;
+  right: 12px;
+  width: 380px;
+  max-height: 76vh;
+  overflow: auto;
+  background: rgba(25,25,25,0.96);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  z-index: 2147483647;
+  padding: 10px;
+  animation: cgptFadeIn .15s ease;
+}
+#cgpt-pins-panel.hidden { display: none; }
+
+#cgpt-pins-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 8px; margin-bottom: 6px;
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+  font-weight: 600; font-size: 14px;
+}
+
+.cgpt-pin-item {
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px; padding: 10px; margin: 8px 0;
+  background: rgba(255,255,255,0.04);
+}
+.cgpt-pin-item h4 {
+  margin: 0 0 6px; font-size: 13px; font-weight: 600; opacity: .95;
+}
+.cgpt-pin-item p { margin: 0; font-size: 13px; opacity: .9; }
+.cgpt-pin-meta { display:flex; gap:8px; flex-wrap:wrap; font-size:12px; opacity:.7; margin-top:6px; }
+.cgpt-pin-actions { display:flex; gap:6px; margin-top:8px; }
+
+.cgpt-pin-actions button {
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 8px; padding: 4px 8px; color: #fff; cursor: pointer; font-size: 12px;
+}
+.cgpt-pin-actions button:hover { background: rgba(255,255,255,0.12); }
+
+@keyframes cgptFadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}

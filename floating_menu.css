@@ -1,0 +1,97 @@
+/* Base layout + look; light theme defaults (dark overrides are in floating_menu.theme.css) */
+:host {
+  all: initial;
+  color-scheme: light dark;
+}
+
+#cgpt-floatbar {
+  position: fixed;
+
+  /* ——— Position: RIGHT + vertically centered ——— */
+  right: 20px;
+  left: auto; /* defensive: ensure left isn't used */
+  top: 45%;
+  transform: translateY(-50%);
+
+  z-index: 21000;
+  width: 36px;
+  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+
+  background: var(--bar-bg, rgba(250, 250, 250, 0.98));
+  color: var(--icon, #111);
+  border: 1px solid var(--bar-border, rgba(0, 0, 0, 0.08));
+  border-radius: 18px;
+  box-shadow: var(--shadow, 0 10px 24px rgba(0, 0, 0, 0.15));
+
+  -webkit-font-smoothing: antialiased;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+/* Buttons */
+#cgpt-floatbar .btn {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 8px;
+  margin: 0;
+  border-radius: 8px;
+  color: var(--icon-dim, #222);
+  cursor: pointer;
+  outline: none;
+  transition: background 0.15s ease, transform 0.12s ease, color 0.15s ease;
+  position: relative;
+}
+#cgpt-floatbar .btn:hover,
+#cgpt-floatbar .btn:focus-visible {
+  background: var(--btn-hover-bg, rgba(0, 0, 0, 0.06));
+  color: var(--icon, #111);
+  transform: translateY(-1px);
+}
+#cgpt-floatbar .btn.active {
+  color: var(--icon-accent, #19c37d);
+  background: var(--btn-active-bg, rgba(25, 195, 125, 0.12));
+}
+
+#cgpt-floatbar .btn svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+}
+
+/* Tooltips: bar is on RIGHT, so tooltip appears to the LEFT */
+#cgpt-floatbar .btn::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 10px);
+  transform: translate(0, -50%);
+  white-space: nowrap;
+
+  background: var(--tip-bg, #111216);
+  color: #fff;
+  border: 1px solid var(--tip-border, rgba(0, 0, 0, 0.12));
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+  box-shadow: var(--tip-shadow, 0 6px 16px rgba(0, 0, 0, 0.25));
+}
+#cgpt-floatbar .btn:hover::after,
+#cgpt-floatbar .btn:focus-visible::after {
+  opacity: 1;
+  transform: translate(-4px, -50%);
+}
+
+/* High-contrast focus ring */
+#cgpt-floatbar .btn:focus-visible {
+  box-shadow: 0 0 0 2px rgba(0, 191, 255, 0.55);
+}

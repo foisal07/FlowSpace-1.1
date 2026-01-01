@@ -1,0 +1,369 @@
+/* ==========================================================================
+   ChatGPT – Bookmarks styles
+   - Header button borderless; "Bookmarked" label keeps text color
+   - Icon turns #2D9AA5 when saved
+   - Sidebar group feels native
+   ========================================================================== */
+
+/* Tokens */
+:root {
+  --bm-radius: 10px;
+  --bm-pad-y: 6px;
+  --bm-pad-x: 10px;
+  --bm-gap: 8px;
+  --bm-font-size: 14px;
+
+  --bm-hover-dark: rgba(255, 255, 255, 0.06);
+  --bm-press-dark: rgba(255, 255, 255, 0.1);
+
+  --bm-hover-light: rgba(0, 0, 0, 0.06);
+  --bm-press-light: rgba(0, 0, 0, 0.12);
+
+  --bm-ring: rgba(16, 163, 127, 0.55);
+
+  /* Saved visuals (background tint kept subtle, but no border on the button) */
+  --bm-saved-bg-dark: rgba(255, 208, 0, 0.1);
+  --bm-saved-bg-light: rgba(255, 208, 0, 0.16);
+
+  /* Header icon color when bookmarked (requested) */
+  --bm-checked-icon: #2d9aa5;
+
+  /* Sidebar sizes */
+  --bm-row-h: 36px;
+  --bm-radius-row: 8px;
+}
+
+/* =========================
+   Header Bookmark button (borderless)
+   ========================= */
+#cgpt-bm-header-btn.cgpt-bm-topbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bm-gap);
+  padding: var(--bm-pad-y) var(--bm-pad-x);
+  border-radius: var(--bm-radius);
+  border: none; /* no border */
+  background: transparent; /* default transparent */
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--bm-font-size);
+  line-height: 1;
+  height: 32px;
+  transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease,
+    opacity 0.15s ease;
+}
+#cgpt-bm-header-btn .cgpt-bm-icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  transition: color 0.18s ease;
+}
+#cgpt-bm-header-btn .cgpt-bm-label {
+  font-weight: 600;
+  opacity: 0.95;
+  white-space: nowrap;
+}
+
+/* Hover / active */
+#cgpt-bm-header-btn:hover {
+  background: var(--bm-hover-dark);
+  transform: translateY(-1px);
+}
+#cgpt-bm-header-btn:active {
+  transform: translateY(0);
+  background: var(--bm-press-dark);
+}
+
+/* Focus ring */
+#cgpt-bm-header-btn:focus {
+  outline: none;
+}
+#cgpt-bm-header-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--bm-ring);
+}
+
+/* Disabled */
+#cgpt-bm-header-btn[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Bookmarked: subtle background tint only (no border) */
+#cgpt-bm-header-btn.is-bookmarked {
+  background: var(--bm-saved-bg-dark);
+}
+/* Do NOT change label color when bookmarked */
+#cgpt-bm-header-btn.is-bookmarked .cgpt-bm-label {
+  color: inherit !important;
+}
+/* Icon turns #2D9AA5 when bookmarked */
+#cgpt-bm-header-btn.is-bookmarked .cgpt-bm-icon svg {
+  color: var(--bm-checked-icon);
+}
+
+/* Tooltip */
+#cgpt-bm-header-btn[data-tooltip] {
+  position: relative;
+}
+#cgpt-bm-header-btn[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  white-space: nowrap;
+  background: rgba(0, 0, 0, 0.85);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  z-index: 10000;
+  pointer-events: none;
+}
+
+/* Compact header: hide label on tight widths */
+@media (max-width: 920px) {
+  #cgpt-bm-header-btn .cgpt-bm-label {
+    display: none;
+  }
+  #cgpt-bm-header-btn {
+    padding: 6px;
+    width: 32px;
+    justify-content: center;
+  }
+}
+
+/* Light mode adjustments */
+@media (prefers-color-scheme: light) {
+  #cgpt-bm-header-btn:hover {
+    background: var(--bm-hover-light);
+  }
+  #cgpt-bm-header-btn:active {
+    background: var(--bm-press-light);
+  }
+  #cgpt-bm-header-btn.is-bookmarked {
+    background: var(--bm-saved-bg-light);
+  }
+}
+
+/* Entrance animation */
+#cgpt-bm-header-btn.cgpt-bm-topbtn {
+  animation: bm-fade-in 0.16s ease-out both;
+}
+@keyframes bm-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =========================
+   Sidebar "Bookmarked" group — native look
+   ========================= */
+.cgpt-bm-section.cgpt-bm-section {
+  margin: 8px 8px 6px;
+  border-radius: 10px;
+}
+.cgpt-bm-section.cgpt-bm-gap-from-gpts {
+  margin-top: 12px;
+}
+
+.cgpt-bm-section .cgpt-bm-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  height: 34px;
+  padding: 0 7px;
+  border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+  color: inherit;
+  transition: background 0.15s ease;
+}
+.cgpt-bm-section .cgpt-bm-header:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+@media (prefers-color-scheme: light) {
+  .cgpt-bm-section .cgpt-bm-header:hover {
+    background: var(--bm-hover-light);
+  }
+}
+.cgpt-bm-section .cgpt-bm-title {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  opacity: 0.95;
+}
+
+.cgpt-bm-section .cgpt-bm-carets {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cgpt-bm-section .cgpt-bm-caret-right svg,
+.cgpt-bm-section .cgpt-bm-caret-down svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.cgpt-bm-section .cgpt-bm-caret-down {
+  display: none;
+}
+.cgpt-bm-section:not(.is-collapsed) .cgpt-bm-caret-right {
+  display: none;
+}
+.cgpt-bm-section:not(.is-collapsed) .cgpt-bm-caret-down {
+  display: inline-flex;
+}
+.cgpt-bm-section.is-collapsed .cgpt-bm-header:hover .cgpt-bm-caret-right {
+  display: none;
+}
+.cgpt-bm-section.is-collapsed .cgpt-bm-header:hover .cgpt-bm-caret-down {
+  display: inline-flex;
+}
+
+.cgpt-bm-section .cgpt-bm-panel {
+  overflow: hidden;
+  transition: height 0.22s ease;
+}
+.cgpt-bm-section.is-collapsed .cgpt-bm-panel {
+  height: 0 !important;
+}
+
+.cgpt-bm-section .cgpt-bm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 4px 8px;
+}
+.cgpt-bm-section .cgpt-bm-empty {
+  font-size: 12px;
+  opacity: 0.7;
+  padding: 6px 10px;
+}
+
+.cgpt-bm-section .cgpt-bm-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--bm-row-h);
+  padding: 0 10px;
+  border-radius: var(--bm-radius-row);
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.12s ease, transform 0.06s ease;
+}
+.cgpt-bm-section .cgpt-bm-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+@media (prefers-color-scheme: light) {
+  .cgpt-bm-section .cgpt-bm-item:hover {
+    background: var(--bm-hover-light);
+  }
+}
+.cgpt-bm-section .cgpt-bm-item:active {
+  transform: translateY(1px);
+}
+
+.cgpt-bm-section .cgpt-bm-item-icon {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.95;
+}
+.cgpt-bm-section .cgpt-bm-item-icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.cgpt-bm-section .cgpt-bm-item-text {
+  flex: 1 1 auto;
+  font-size: 13px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cgpt-bm-section .cgpt-bm-del {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+.cgpt-bm-section .cgpt-bm-item:hover .cgpt-bm-del {
+  opacity: 0.9;
+}
+.cgpt-bm-section .cgpt-bm-del:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Add/remove pulse feedback */
+.cgpt-bm-section.cgpt-bm-pulse-add {
+  box-shadow: 0 0 0 2px rgba(255, 208, 0, 0.35) inset;
+  transition: box-shadow 0.5s ease;
+}
+.cgpt-bm-section.cgpt-bm-pulse-del {
+  box-shadow: 0 0 0 2px rgba(255, 0, 0, 0.25) inset;
+  transition: box-shadow 0.5s ease;
+}
+
+/* =========================
+   Mini fallback button (bookmark icon)
+   ========================= */
+#cgpt-bm-mini-fab.cgpt-bm-mini-fab {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 99999;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease,
+    border-color 0.15s ease;
+}
+#cgpt-bm-mini-fab:hover {
+  transform: translateY(-1px);
+  background: rgba(0, 0, 0, 0.55);
+}
+#cgpt-bm-mini-fab .cgpt-bm-icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+/* Make mini-fab icon #2D9AA5 when bookmarked too */
+#cgpt-bm-mini-fab.is-bookmarked .cgpt-bm-icon svg {
+  color: var(--bm-checked-icon);
+}
+@media (prefers-color-scheme: light) {
+  #cgpt-bm-mini-fab {
+    border-color: rgba(0, 0, 0, 0.15);
+    background: rgba(255, 255, 255, 0.85);
+  }
+}

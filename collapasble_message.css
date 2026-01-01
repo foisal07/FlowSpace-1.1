@@ -1,0 +1,103 @@
+.cgpt-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* background: transparent; */
+  background: rgba(255, 255, 255, 0.08);
+  border: none;
+  color: var(--text-primary, #ececec);
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.cgpt-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* .cgpt-collapse-btn:active {
+  background: #66cbb2;
+} */
+
+.cgpt-collapse-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  transition: transform 0.2s ease;
+}
+
+.cgpt-collapse-btn.collapsed svg {
+  transform: rotate(180deg);
+  fill: #10a37f; /* green accent when collapsed */
+  transition: transform 0.2s ease;
+}
+
+.cgpt-collapsed-message {
+  display: none !important;
+  transition: transform 0.2s ease-in-out;
+}
+
+.cgpt-collapse-container {
+  display: flex;
+  justify-content: flex-start !important;
+  align-items: center;
+  align-self: flex-start; /* force left alignment within flex parents */
+  text-align: left;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+  margin-left: 0 !important;
+  margin-right: auto !important;
+}
+
+/* Ensure the button itself isn't pushed to the right by site rules */
+.cgpt-collapse-btn {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+/* Preview line shown when collapsed */
+.cgpt-collapse-preview {
+  /* margin-top: 4px; */
+  margin-left: 2px;
+  color: var(--text-secondary, #9aa0a6);
+  font-size: 16px;
+  line-height: 1.4;
+  max-width: 68ch;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* When a message is collapsed, hide common control bars inside it */
+.cgpt-collapsed-wrap [data-testid*='hover-button-group'],
+.cgpt-collapsed-wrap [data-testid*='hover-buttons'],
+.cgpt-collapsed-wrap [data-testid*='conversation-turn-controls'],
+.cgpt-collapsed-wrap [data-testid*='conversation-turn-actions'],
+.cgpt-collapsed-wrap [data-testid*='inline-feedback'],
+.cgpt-collapsed-wrap [data-testid*='copy'],
+.cgpt-collapsed-wrap button[aria-label*='Copy'],
+.cgpt-collapsed-wrap button[aria-label*='Copy code'],
+.cgpt-collapsed-wrap button[aria-label*='Share'],
+.cgpt-collapsed-wrap [aria-label*='Copy'],
+.cgpt-collapsed-wrap [aria-label*='Good'],
+.cgpt-collapsed-wrap [aria-label*='Bad'] {
+  display: none !important;
+}
+
+/* Some UIs place controls outside the message element in adjacent wrappers */
+.cgpt-collapsed-wrap + * [data-testid*='hover-button-group'],
+.cgpt-collapsed-wrap + * [data-testid*='hover-buttons'],
+.cgpt-collapsed-wrap + * [data-testid*='conversation-turn-controls'],
+.cgpt-collapsed-wrap + * [data-testid*='conversation-turn-actions'],
+.cgpt-collapsed-wrap + * [data-testid*='inline-feedback'],
+.cgpt-collapsed-wrap + * [data-testid*='copy'],
+.cgpt-collapsed-wrap + * button[aria-label*='Copy'],
+.cgpt-collapsed-wrap + * button[aria-label*='Copy code'],
+.cgpt-collapsed-wrap + * button[aria-label*='Share'],
+.cgpt-collapsed-wrap + * [aria-label*='Copy'],
+.cgpt-collapsed-wrap + * [aria-label*='Good'],
+.cgpt-collapsed-wrap + * [aria-label*='Bad'] {
+  display: none !important;
+}

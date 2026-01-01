@@ -1,0 +1,68 @@
+/* new-chat-popup.css */
+.cgpt-open-new-chat-pop {
+  position: absolute;
+  z-index: 2147483647;
+  background: var(--gray-800, #2a2b32);
+  color: var(--foreground, #fff);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  padding: 4px;
+  display: none;
+  transition: opacity .15s ease, transform .15s ease;
+}
+
+.cgpt-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cgpt-pop-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(255,255,255,0.1);
+  margin: 0 2px;
+}
+
+.cgpt-open-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.cgpt-open-btn:hover {
+  background: rgba(255,255,255,0.08);
+}
+
+.cgpt-open-btn svg {
+  display: block;
+}
+
+.cgpt-open-tooltip {
+  position: absolute;
+  bottom: 110%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: var(--gray-700, #3a3b43);
+  color: #fff;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+
+.cgpt-open-btn:hover .cgpt-open-tooltip {
+  opacity: 1;
+}
