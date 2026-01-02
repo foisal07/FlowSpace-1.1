@@ -2875,8 +2875,30 @@ _Italic text_ with _underscores_`;
                            }
                            const pill = document.createElement('div');
                            pill.className = 'cgpt-note-pill';
-                           pill.style.cssText = `display:inline-flex; align-items:center; gap:6px; background:${isDark ? '#2d2d2d' : '#e8e8e8'}; border:1px solid ${isDark ? '#555' : '#ccc'}; border-radius:16px; padding:4px 10px; margin:4px; max-width:200px; font-size:12px;`;
-                           pill.innerHTML = `<span>📋</span><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${selText.substring(0, 25)}${selText.length > 25 ? '...' : ''}</span>`;
+                           pill.dataset.noteId = noteId;
+                           pill.style.cssText = `display:inline-flex; align-items:center; gap:6px; background:${isDark ? '#2d2d2d' : '#e8e8e8'}; border:1px solid ${isDark ? '#555' : '#ccc'}; border-radius:16px; padding:4px 8px 4px 10px; margin:4px; max-width:200px; font-size:12px;`;
+                           
+                           pill.innerHTML = `
+                               <span>📋</span>
+                               <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:120px;">${selText.substring(0, 25)}${selText.length > 25 ? '...' : ''}</span>
+                               <span class="cgpt-pill-remove" style="cursor:pointer; display:flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; margin-left:2px; opacity:0.6; transition:opacity 0.2s;">
+                                   <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                               </span>
+                           `;
+                           
+                           // Remove logic
+                           const removeBtn = pill.querySelector('.cgpt-pill-remove');
+                           removeBtn.onmouseenter = () => removeBtn.style.opacity = '1';
+                           removeBtn.onmouseleave = () => removeBtn.style.opacity = '0.6';
+                           removeBtn.onclick = (e) => {
+                               e.stopPropagation();
+                               pill.remove();
+                               window._cgptContextTexts = window._cgptContextTexts.filter(item => item.id !== noteId);
+                               // Remove container if empty
+                               const container = form.querySelector('.cgpt-pills-container');
+                               if (container && container.children.length === 0) container.remove();
+                           };
+
                            pillsContainer.appendChild(pill);
                            promptArea.focus();
                        }
