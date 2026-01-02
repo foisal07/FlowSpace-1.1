@@ -3829,6 +3829,8 @@ _Italic text_ with _underscores_`;
                    if(pal) pal.style.opacity = '1';
                    const sendBtn = card.querySelector('.send-to-chat-btn');
                    if(sendBtn) sendBtn.style.opacity = '1';
+                   const saveNoteBtn = card.querySelector('.save-note-btn');
+                   if(saveNoteBtn) saveNoteBtn.style.opacity = '1';
                    const selBtn = card.querySelector('.card-select-btn');
                    if(selBtn && !selectedManualIds.has(data.id)) selBtn.style.opacity = '1';
                };
@@ -3841,6 +3843,8 @@ _Italic text_ with _underscores_`;
                    if(pal) pal.style.opacity = '0';
                    const sendBtn = card.querySelector('.send-to-chat-btn');
                    if(sendBtn) sendBtn.style.opacity = '0';
+                   const saveNoteBtn = card.querySelector('.save-note-btn');
+                   if(saveNoteBtn) saveNoteBtn.style.opacity = '0';
                    const selBtn = card.querySelector('.card-select-btn');
                    if(selBtn && !selectedManualIds.has(data.id)) selBtn.style.opacity = '0';
                    
@@ -3950,7 +3954,7 @@ _Italic text_ with _underscores_`;
                   <button class="send-to-chat-btn" title="Send to Chat" style="
                       position: absolute; 
                       top: 4px; 
-                      right: 88px; 
+                      right: 116px; 
                       background: rgba(0,0,0,0.1); 
                       border: none; 
                       cursor: pointer; 
@@ -3967,6 +3971,29 @@ _Italic text_ with _underscores_`;
                       <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
                         <line x1="22" y1="2" x2="11" y2="13"></line>
                         <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                      </svg>
+                  </button>
+
+                  <!-- Save Note Button (Sticky Only) -->
+                  <button class="save-note-btn" title="Save to Notes" style="
+                      position: absolute; 
+                      top: 4px; 
+                      right: 88px; 
+                      background: rgba(0,0,0,0.1); 
+                      border: none; 
+                      cursor: pointer; 
+                      color: #444; 
+                      border-radius: 50%; 
+                      width: 24px; 
+                      height: 24px; 
+                      display: flex; 
+                      align-items: center; 
+                      justify-content: center;
+                      opacity: 0;
+                      transition: opacity 0.2s;
+                  ">
+                      <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
                       </svg>
                   </button>
                   
@@ -4368,6 +4395,34 @@ _Italic text_ with _underscores_`;
                        }
                    });
                }
+
+                // Save Note Logic
+                const saveNoteBtn = card.querySelector('.save-note-btn');
+                if (saveNoteBtn) {
+                    saveNoteBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        // Get text
+                        const noteText = data.text || '';
+                        if (!noteText) return;
+                        
+                        const newNote = {
+                             id: Date.now().toString(),
+                             text: noteText,
+                             chatName: (document.title || 'Canvas Note').replace(' - ChatGPT', ''),
+                             url: window.location.href,
+                             timestamp: new Date().toISOString(),
+                             labels: [], pinned: false, comments: []
+                        };
+                        
+                        chrome.storage.local.get({ saved_notes: [] }, (res) => {
+                            const notes = res.saved_notes;
+                            notes.unshift(newNote);
+                            chrome.storage.local.set({ saved_notes: notes }, () => {
+                                if (typeof showToast === 'function') showToast('Saved to notes');
+                            });
+                        });
+                    });
+                }
 
                // Remove Logic
                card.querySelector('.remove-card').addEventListener('click', (e) => {
