@@ -111,13 +111,20 @@
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
         </svg>`;
+      // Writing Doc -> Pen/Edit
+      const svgWriting = `
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+        </svg>`;
 
-      // Order: Visual Canvas, Saved Notes, Chat Manager, Chat History, Chat Outline
+      // Order: Visual Canvas, Saved Notes, Chat Manager, Chat History, Writing Doc, Chat Outline
       wrap.innerHTML =
         btn("visual", "Visual canvas", svgVisual) +
         btn("notes", "Saved notes", svgNote) +
         btn("work-manager", "Chat manager", svgFolder) +
         btn("all-chats", "Chat history", svgChats) +
+        btn("writing", "Writing Mode", svgWriting) +
         btn("outline", "Chat outline", svgBullet);
 
       // Attach everything
@@ -153,6 +160,9 @@
         this.showAllChatsOverlay();
         this.markActive("all-chats");
       });
+      root.getElementById("cgpt-btn-writing").addEventListener("click", () => {
+        this.toggleWritingMode();
+      });
       root.getElementById("cgpt-btn-outline").addEventListener("click", () => {
         this.suppressShow = true;
         this.hide();
@@ -165,6 +175,1064 @@
         this.markActive("outline");
       });
     }
+  toggleWritingMode() {
+    this.isWritingMode = !this.isWritingMode;
+    
+    // Find the main chat container. 
+    const main = document.querySelector('main');
+    
+    // Remove existing panel if present
+    const existingPanel = document.getElementById('cgpt-writing-panel');
+    if (existingPanel) existingPanel.remove();
+    
+    if (!this.isWritingMode) {
+        // Restore Layout
+        if (main) {
+            main.style.width = '';
+            main.style.maxWidth = '';
+            main.style.flex = '';
+            main.style.transition = '';
+        }
+        this.markActive(null);
+        return;
+    }
+    
+    this.markActive('writing');
+    
+    // Helper to get CID
+    const getCid = () => {
+       const m = window.location.href.match(/\/c\/([a-z0-9-]{36})/);
+       return m ? m[1] : 'default-chat';
+    };
+    const cid = getCid();
+    const storageKey = `cgpt-writing-${cid}`;
+
+    // Apply 60% Width
+    if (main) {
+        main.style.transition = 'width 0.3s ease, max-width 0.3s ease';
+        main.style.width = '60%';
+        main.style.maxWidth = '60%';
+        main.style.flex = '0 0 60%'; 
+    }
+    
+    // Create Panel (40%)
+    const isDark = this.detectDarkMode();
+    const panel = document.createElement('div');
+    panel.id = 'cgpt-writing-panel';
+    panel.style.cssText = `
+        position: fixed;
+        top: 0;
+        right: 0;
+        width: 40%;
+        height: 100vh;
+        background: ${isDark ? '#191919' : '#fff'};
+        border-left: 1px solid ${isDark ? '#333' : '#e5e5e5'};
+        z-index: 50; 
+        display: flex;
+        flex-direction: column;
+        box-shadow: -4px 0 20px rgba(0,0,0,0.1);
+        animation: slideInRight 0.3s ease;
+        font-family: Söhne, ui-sans-serif, system-ui, -apple-system, sans-serif;
+    `;
+    
+    // Animation
+    const style = document.createElement('style');
+    style.textContent = `@keyframes slideInRight { from { transform: translateX(100%); } to { transform: translateX(0); } }`;
+    panel.appendChild(style);
+    
+    // Header
+    const header = document.createElement('div');
+    header.style.cssText = `
+        padding: 16px 24px;
+        border-bottom: 1px solid ${isDark ? '#333' : '#e5e5e5'};
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        height: 60px;
+    `;
+    header.innerHTML = `
+        <div style="font-weight: 600; font-size: 16px; color: ${isDark ? '#ececf1' : '#202123'}; display:flex; align-items:center; gap:8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+            Writing Doc
+        </div>
+        <div style="display:flex; gap:8px;">
+           <div style="position:relative;">
+               <button id="cgpt-writing-export" title="Export" style="background:none; border:none; color:inherit; cursor:pointer; opacity:0.6; padding:4px; display:flex; align-items:center; justify-content:center;">
+                   <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                     <polyline points="7 10 12 15 17 10"></polyline>
+                     <line x1="12" y1="15" x2="12" y2="3"></line>
+                   </svg>
+               </button>
+               <div id="cgpt-writing-export-menu" style="display:none; position:absolute; top:30px; right:0; background:${isDark ? '#2d2d30' : '#fff'}; border:1px solid ${isDark ? '#444' : '#ddd'}; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.2); z-index:200; flex-direction:column; min-width:140px; overflow:hidden;">
+                    <button data-fmt="doc" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
+                       <span>📄</span> Docs
+                    </button>
+                    <button data-fmt="pdf" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
+                       <span>📑</span> PDF
+                    </button>
+                    <button data-fmt="text" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
+                       <span>📝</span> Text
+                    </button>
+                    <button data-fmt="json" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
+                       <span>📦</span> JSON
+                    </button>
+                    <button data-fmt="notion" style="text-align:left; padding:12px 16px; background:none; border:none; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
+                        <span class="icon">N</span> Notion
+                    </button>
+               </div>
+           </div>
+           <button id="cgpt-writing-close" title="Close" style="background:none; border:none; color:inherit; cursor:pointer; opacity:0.6; padding:4px;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+        </div>
+    `;
+    panel.appendChild(header);
+    
+    // Editor Area
+    const editorContainer = document.createElement('div');
+    editorContainer.style.cssText = `
+        flex: 1;
+        overflow-y: auto;
+        padding: 40px; 
+        cursor: text;
+    `;
+    
+    // Title Input 
+    const titleInput = document.createElement('div');
+    titleInput.contentEditable = "true";
+    titleInput.setAttribute('placeholder', 'Untitled');
+    titleInput.style.cssText = `
+        font-size: 32px;
+        font-weight: 700;
+        color: ${isDark ? '#ececf1' : '#202123'};
+        margin-bottom: 24px;
+        outline: none;
+        line-height: 1.2;
+    `;
+    
+    // Editor Body
+    const editor = document.createElement('div');
+    editor.contentEditable = "true";
+    editor.style.cssText = `
+        font-size: 16px;
+        line-height: 1.6;
+        color: ${isDark ? '#ececf1' : '#374151'};
+        outline: none;
+        min-height: 300px;
+        white-space: pre-wrap;
+    `;
+    
+    // Load Data
+    titleInput.innerText = 'Loading...';
+    editor.innerHTML = '';
+    
+    chrome.storage.local.get([storageKey], (res) => {
+        const data = res[storageKey] || {};
+        this.writingTitle = data.title || '';
+        this.writingContent = data.content || '';
+        
+        titleInput.innerText = this.writingTitle || 'Untitled';
+        if (this.writingContent) {
+            editor.innerHTML = this.writingContent;
+        } else {
+            editor.innerHTML = `<p style="color:#aaa;">Write, Use "/" + Space to format existing text, "/" + "enter" to insert format</p>`;
+        }
+    });
+
+    const saveToStorage = () => {
+        const data = {
+            title: titleInput.innerText,
+            content: editor.innerHTML
+        };
+        chrome.storage.local.set({ [storageKey]: data });
+        this.writingTitle = data.title;
+        this.writingContent = data.content;
+    };
+
+    const placeholderText = "Write, Use \"/\" + Space to format existing text, \"/\" + \"enter\" to insert format";
+    const placeholderHtml = `<p style="color:#aaa;">${placeholderText}</p>`;
+
+    titleInput.addEventListener('input', saveToStorage);
+    editor.addEventListener('input', saveToStorage);
+    
+    // Placeholder Logic
+    editor.addEventListener('focus', () => {
+        if (editor.innerHTML.includes(placeholderText)) {
+            editor.innerHTML = '';
+        }
+    });
+
+    editor.addEventListener('blur', () => {
+        if (!editor.innerText.trim()) {
+             editor.innerHTML = placeholderHtml;
+        }
+    });
+
+    // --- Selection Menu for Writing Doc ---
+    editor.addEventListener('mouseup', (e) => {
+        const selection = window.getSelection();
+        const text = selection.toString().trim();
+        
+        // Remove existing menu
+        let menu = document.getElementById('cgpt-writing-selection-menu');
+        if (!text || text.length === 0) {
+            if (menu) menu.style.display = 'none';
+            return;
+        }
+        
+        // Create menu if doesn't exist
+        if (!menu) {
+            menu = document.createElement('div');
+            menu.id = 'cgpt-writing-selection-menu';
+            const isDark = this.detectDarkMode();
+            menu.style.cssText = `
+                position: fixed;
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                background: ${isDark ? '#2d2d2d' : '#fff'};
+                border: 1px solid ${isDark ? '#555' : '#ddd'};
+                border-radius: 8px;
+                padding: 4px 6px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+                z-index: 2147483647;
+            `;
+            
+            // Send to Chat Button
+            const sendBtn = document.createElement('button');
+            sendBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>`;
+            sendBtn.title = 'Send to Chat (as Context)';
+            sendBtn.style.cssText = `display:flex; align-items:center; justify-content:center; width:32px; height:32px; border:none; border-radius:6px; background:transparent; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;`;
+            sendBtn.onmouseenter = () => { sendBtn.style.background = isDark ? '#444' : '#f0f0f0'; sendBtn.style.color = isDark ? '#fff' : '#333'; };
+            sendBtn.onmouseleave = () => { sendBtn.style.background = 'transparent'; sendBtn.style.color = isDark ? '#aaa' : '#666'; };
+            
+            sendBtn.onclick = (e) => {
+                 e.stopPropagation();
+                 e.preventDefault();
+                 const selText = window.getSelection().toString().trim();
+                 if (!selText) return;
+                 
+                 // --- Setup Interceptors to ensure it gets sent ---
+                 const ensureInterceptors = () => {
+                       if (!window._cgptInterceptorsSet) {
+                           window._cgptCombineAndSend = () => {
+                               const contexts = window._cgptContextTexts || [];
+                               if (contexts.length === 0) return false;
+                               const pArea = document.querySelector('#prompt-textarea');
+                               const uText = (pArea.innerText || pArea.textContent || '').trim();
+                               if (!uText) return false;
+                               
+                               let combinedText = '';
+                               if (contexts.length === 1) {
+                                   combinedText = `Context:\n${contexts[0].text}\n\n---\n\nUser question: ${uText}`;
+                               } else {
+                                   combinedText = 'Contexts:\n';
+                                   contexts.forEach((ctx, i) => combinedText += `${i + 1}. ${ctx.text}\n`);
+                                   combinedText += `\n---\n\nUser question: ${uText}`;
+                               }
+                               
+                               pArea.textContent = combinedText;
+                               pArea.innerText = combinedText;
+                               pArea.dispatchEvent(new Event('input', { bubbles: true }));
+                               
+                               const f = document.querySelector('form');
+                               if(f && f.querySelector('.cgpt-pills-container')) f.querySelector('.cgpt-pills-container').remove();
+                               window._cgptContextTexts = [];
+                               return true;
+                           };
+
+                           const addListener = (type, handler) => document.addEventListener(type, handler, true);
+                           
+                           addListener('keydown', (ev) => {
+                               if (ev.key === 'Enter' && !ev.shiftKey) {
+                                   const ctx = window._cgptContextTexts || [];
+                                   if (ctx.length > 0 && window._cgptCombineAndSend) {
+                                       const t = ev.target;
+                                       if (t && (t.id === 'prompt-textarea' || t.closest('#prompt-textarea'))) {
+                                           ev.preventDefault();
+                                           ev.stopPropagation();
+                                           ev.stopImmediatePropagation();
+                                           if (window._cgptCombineAndSend()) {
+                                               setTimeout(() => {
+                                                   const ne = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
+                                                   t.dispatchEvent(ne);
+                                               }, 50);
+                                           }
+                                       }
+                                   }
+                               }
+                           });
+                           
+                           addListener('submit', (ev) => {
+                               const ctx = window._cgptContextTexts || [];
+                                   if (ctx.length > 0 && window._cgptCombineAndSend) {
+                                   ev.preventDefault();
+                                   if (window._cgptCombineAndSend()) setTimeout(() => ev.target.submit(), 50);
+                               }
+                           });
+                           
+                           addListener('click', (ev) => {
+                               const ctx = window._cgptContextTexts || [];
+                               if (ctx.length > 0 && window._cgptCombineAndSend) {
+                                   const btn = ev.target.closest('button[data-testid="send-button"]') || ev.target.closest('button[type="submit"]');
+                                   if (btn) {
+                                       ev.preventDefault();
+                                       ev.stopPropagation();
+                                       ev.stopImmediatePropagation();
+                                       if (window._cgptCombineAndSend()) setTimeout(() => btn.click(), 50);
+                                   }
+                               }
+                           });
+                           
+                           window._cgptInterceptorsSet = true;
+                           console.log('[NavGPT] Interceptors initialized via writing mode');
+                       }
+                 };
+                 ensureInterceptors();
+
+                 const noteId = 'doc-' + Date.now();
+                 
+                 // Pills Logic (Replicated)
+                 const promptArea = document.querySelector('#prompt-textarea');
+                 const form = document.querySelector('form');
+                 
+                 if (promptArea && form) {
+                     if (!window._cgptContextTexts) window._cgptContextTexts = [];
+                     window._cgptContextTexts.push({ id: noteId, text: selText });
+                     
+                     let pillsContainer = form.querySelector('.cgpt-pills-container');
+                     if (!pillsContainer) {
+                         pillsContainer = document.createElement('div');
+                         pillsContainer.className = 'cgpt-pills-container';
+                         pillsContainer.style.cssText = 'display:flex; flex-wrap:wrap; padding:4px 8px;';
+                         form.insertBefore(pillsContainer, form.firstChild);
+                     }
+                     
+                     const pill = document.createElement('div');
+                     pill.className = 'cgpt-note-pill';
+                     pill.dataset.noteId = noteId;
+                     pill.style.cssText = `display:inline-flex; align-items:center; gap:6px; background:${isDark ? '#2d2d2d' : '#e8e8e8'}; border:1px solid ${isDark ? '#555' : '#ccc'}; border-radius:16px; padding:4px 8px 4px 10px; margin:4px; max-width:200px; font-size:12px;`;
+                     
+                     pill.innerHTML = `
+                         <span>📋</span>
+                         <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:120px;">${selText.substring(0, 25)}${selText.length > 25 ? '...' : ''}</span>
+                         <span class="cgpt-pill-remove" style="cursor:pointer; display:flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; margin-left:2px; opacity:0.6; transition:opacity 0.2s;">
+                           <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                         </span>
+                     `;
+                     
+                     // Remove logic
+                     const removeBtn = pill.querySelector('.cgpt-pill-remove');
+                     removeBtn.onmouseenter = () => removeBtn.style.opacity = '1';
+                     removeBtn.onmouseleave = () => removeBtn.style.opacity = '0.6';
+                     removeBtn.onclick = (e) => {
+                         e.stopPropagation();
+                         pill.remove();
+                         window._cgptContextTexts = window._cgptContextTexts.filter(item => item.id !== noteId);
+                         const container = form.querySelector('.cgpt-pills-container');
+                         if (container && container.children.length === 0) container.remove();
+                     };
+
+                     pillsContainer.appendChild(pill);
+                     
+                     showToast('Added to Chat Context');
+                     menu.style.display = 'none';
+                     window.getSelection().removeAllRanges();
+                     
+                     // Focus Chat? Maybe optional.
+                     // promptArea.focus(); 
+                 }
+            };
+            
+            menu.appendChild(sendBtn);
+            document.body.appendChild(menu);
+        }
+        
+        // Position Menu
+        const range = selection.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        
+        let left = rect.left + rect.width / 2 - 20; // Centered
+        let top = rect.top - 50;
+        
+        // Ensure within viewport
+        if (left < 10) left = 10;
+        if (top < 10) top = rect.bottom + 10;
+        
+        menu.style.display = 'flex';
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+    });
+    
+    // Hide menu on click outside
+    document.addEventListener('mousedown', (e) => {
+        const menu = document.getElementById('cgpt-writing-selection-menu');
+        if (menu && !menu.contains(e.target) && !editor.contains(e.target)) {
+            menu.style.display = 'none';
+        }
+    });
+    
+    // Container click focuses editor
+    editorContainer.addEventListener('click', (e) => {
+        if (e.target === editorContainer) {
+             editor.focus();
+        }
+    });
+    
+    editorContainer.appendChild(titleInput);
+    editorContainer.appendChild(editor);
+    panel.appendChild(editorContainer);
+    
+    document.body.appendChild(panel);
+    
+    const showToast = (message) => {
+        const toast = document.createElement('div');
+        toast.style.cssText = `
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background: #333; color: white; padding: 12px 24px; border-radius: 8px;
+            font-size: 14px; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            z-index: 2147483647; opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
+            font-family: -apple-system, sans-serif;
+        `;
+        toast.textContent = message;
+        document.body.appendChild(toast);
+        void toast.offsetHeight;
+        toast.style.opacity = '1';
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    };
+
+    // Events
+    header.querySelector('#cgpt-writing-close').addEventListener('click', () => this.toggleWritingMode());
+
+    // --- Export Logic ---
+    const exportBtn = header.querySelector('#cgpt-writing-export');
+    const exportMenu = header.querySelector('#cgpt-writing-export-menu');
+    
+    exportBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        exportMenu.style.display = exportMenu.style.display === 'flex' ? 'none' : 'flex';
+    });
+
+    document.addEventListener('click', (e) => {
+        if(exportMenu && exportMenu.style.display === 'flex' && !exportBtn.contains(e.target) && !exportMenu.contains(e.target)) {
+            exportMenu.style.display = 'none';
+        }
+    });
+
+    // Handle Menu Item Clicks
+    exportMenu.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const fmt = btn.dataset.fmt;
+            if(fmt) handleWritingExport(fmt);
+        });
+    });
+
+    const handleWritingExport = (format) => {
+        exportMenu.style.display = 'none';
+        const title = this.writingTitle || 'Untitled';
+        const contentHtml = this.writingContent || '';
+        const tempDiv = document.createElement('div');
+        tempDiv.innerHTML = contentHtml;
+        const contentText = tempDiv.innerText;
+
+        if (format === 'json') {
+             const data = { title, content: contentHtml, text: contentText };
+             const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+             const url = URL.createObjectURL(blob);
+             const a = document.createElement('a');
+             a.href = url;
+             a.download = `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`;
+             a.click();
+        } else if (format === 'text') {
+             const blob = new Blob([`Title: ${title}\n\n${contentText}`], {type: 'text/plain'});
+             const url = URL.createObjectURL(blob);
+             const a = document.createElement('a');
+             a.href = url;
+             a.download = `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.txt`;
+             a.click();
+        } else if (format === 'doc' || format === 'pdf') {
+             let htmlContent = `
+               <html>
+               <head>
+                 <meta charset="utf-8">
+                 <title>${title}</title>
+                 <style>
+                    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; max-width: 800px; margin: 40px auto; line-height: 1.6; color: #333; }
+                    h1 { border-bottom: 2px solid #eee; padding-bottom: 10px; }
+                    .content { font-size: 16px; white-space: pre-wrap; }
+                 </style>
+               </head>
+               <body>
+                 <h1>${title}</h1>
+                 <div class="content">${contentHtml}</div>
+               </body></html>
+             `;
+             
+             if (format === 'doc') {
+                 const blob = new Blob(['\ufeff', htmlContent], { type: 'application/msword' });
+                 const url = URL.createObjectURL(blob);
+                 const a = document.createElement('a');
+                 a.href = url;
+                 a.download = `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.doc`;
+                 a.click();
+             } else {
+                 const win = window.open('', '_blank', 'width=900,height=800');
+                 if (win) {
+                     win.document.write(htmlContent);
+                     win.document.close();
+                     setTimeout(() => { win.focus(); win.print(); }, 500);
+                 } else {
+                     alert("Please allow popups to export PDF");
+                 }
+             }
+        } else if (format === 'notion') {
+             chrome.storage.local.get(['navgpt_notion_token', 'navgpt_notion_workspace'], (result) => {
+                 if (!result.navgpt_notion_token) {
+                     showWritingNotionConnectDialog();
+                 } else {
+                     showWritingNotionPageSelectDialog(result.navgpt_notion_token, result.navgpt_notion_workspace);
+                 }
+             });
+        }
+    };
+
+    // --- Writing Notion Helpers ---
+    const WritingNotionAPI = {
+         search: (token, query) => {
+             return new Promise((resolve, reject) => {
+                 chrome.runtime.sendMessage({ action: 'notion_search', token, query }, (res) => {
+                     if (res && res.success) {
+                         const results = res.data.results.map(page => ({
+                            id: page.id,
+                            title: extractTitle(page),
+                            icon: page.icon,
+                            object: page.object
+                         }));
+                         resolve(results);
+                     } else {
+                         reject(new Error(res ? res.error : 'Search failed'));
+                     }
+                 });
+             });
+         },
+         createPage: (token, databaseId, title, children) => {
+             return new Promise((resolve, reject) => {
+                 const body = {
+                     parent: { database_id: databaseId },
+                     properties: { Name: { title: [{ text: { content: title } }] } },
+                     children: children
+                 };
+                 chrome.runtime.sendMessage({ action: 'notion_create_page', token, body }, (res) => {
+                     if (res && res.success) resolve(res.data);
+                     else reject(new Error(res ? res.error : 'Page creation failed'));
+                 });
+             });
+         },
+         appendBlocks: (token, blockId, children) => {
+             return new Promise((resolve, reject) => {
+                 chrome.runtime.sendMessage({ action: 'notion_append', token, blockId, children }, (res) => {
+                     if (res && res.success) resolve(res.data);
+                     else reject(new Error(res ? res.error : 'Export failed'));
+                 });
+             });
+         }
+    };
+
+    const extractTitle = (page) => {
+        if (page.properties?.title?.title?.length > 0) return page.properties.title.title[0].plain_text;
+        if (page.properties?.Name?.title?.length > 0) return page.properties.Name.title[0].plain_text;
+        return 'Untitled';
+    };
+
+    const buildWritingNotionBlocks = () => {
+         const blocks = [];
+         
+         // 1. Always start with the Title as Heading 1
+         blocks.push({
+             object: 'block', type: 'heading_1',
+             heading_1: { rich_text: [{ type: 'text', text: { content: this.writingTitle || 'Untitled' } }] }
+         });
+         
+         const temp = document.createElement('div');
+         temp.innerHTML = this.writingContent || '';
+         
+         // Helper: Parse Inline Styles (Bold, Italic)
+         const parseRichText = (node) => {
+             const richText = [];
+             
+             const traverse = (n, style = {}) => {
+                 if (n.nodeType === 3) { // Text Node
+                     const text = n.textContent;
+                     if (text) {
+                         // Notion max length check could go here
+                         richText.push({
+                             type: 'text',
+                             text: { content: text },
+                             annotations: {
+                                 bold: style.bold || false,
+                                 italic: style.italic || false,
+                                 code: style.code || false,
+                                 strikethrough: false,
+                                 underline: style.underline || false,
+                                 color: 'default'
+                             }
+                         });
+                     }
+                 } else if (n.nodeType === 1) { // Element Node
+                     const newStyle = { ...style };
+                     const tag = n.tagName.toLowerCase();
+                     
+                     if (tag === 'b' || tag === 'strong' || n.style.fontWeight === 'bold' || parseInt(n.style.fontWeight) >= 600) newStyle.bold = true;
+                     if (tag === 'i' || tag === 'em' || n.style.fontStyle === 'italic') newStyle.italic = true;
+                     if (tag === 'code') newStyle.code = true;
+                     if (tag === 'u') newStyle.underline = true;
+                     
+                     n.childNodes.forEach(c => traverse(c, newStyle));
+                 }
+             };
+             
+             traverse(node);
+             if (richText.length === 0) richText.push({ type: 'text', text: { content: '' } }); // Empty fallback
+             return richText;
+         };
+
+         // Iterate top-level nodes
+         Array.from(temp.childNodes).forEach(node => {
+             // Handle raw text nodes as paragraphs
+             if (node.nodeType === 3) {
+                 const t = node.textContent.trim();
+                 if (t) {
+                     blocks.push({
+                         object: 'block', type: 'paragraph',
+                         paragraph: { rich_text: [{ type: 'text', text: { content: t } }] }
+                     });
+                 }
+                 return;
+             }
+
+             if (node.nodeType !== 1) return; // Skip comments etc.
+
+             const tag = node.tagName.toLowerCase();
+             
+             // --- Mapping Logic ---
+             if (['h1', 'h2', 'h3'].includes(tag)) {
+                 const type = tag === 'h1' ? 'heading_1' : (tag === 'h2' ? 'heading_2' : 'heading_3');
+                 blocks.push({
+                     object: 'block', type: type,
+                     [type]: { rich_text: parseRichText(node) }
+                 });
+             } 
+             else if (tag === 'ul' || tag === 'ol') {
+                 const type = tag === 'ul' ? 'bulleted_list_item' : 'numbered_list_item';
+                 Array.from(node.children).forEach(li => {
+                     // Notion API structure: List items are blocks.
+                     if (li.tagName.toLowerCase() === 'li') {
+                         /* 
+                            NOTE: Notion API doesn't strictly nest lists in a parent container in the append endpoint 
+                            the same way HTML does. We just send a sequence of list_item blocks.
+                         */
+                         const blockObj = { object: 'block', type: type };
+                         blockObj[type] = { rich_text: parseRichText(li) };
+                         blocks.push(blockObj);
+                     }
+                 });
+             }
+             else if (tag === 'blockquote') {
+                 blocks.push({
+                     object: 'block', type: 'quote',
+                     quote: { rich_text: parseRichText(node) }
+                 });
+             }
+             else if (tag === 'pre') {
+                 blocks.push({
+                     object: 'block', type: 'code',
+                     code: { rich_text: parseRichText(node), language: 'plain text' }
+                 });
+             }
+             else if (tag === 'hr') {
+                 blocks.push({ object: 'block', type: 'divider', divider: {} });
+             }
+             else {
+                 // Default: Paragraph (div, p, etc.)
+                 // Exclude placeholder text if detected
+                 if (node.textContent.includes('Write, Use "/" + Space')) return;
+                 // Exclude empty blocks that are just <br>
+                 const text = node.textContent.trim();
+                 // if (!text && !node.querySelector('img')) return; // Allow images via todo? No, just text for now.
+
+                 blocks.push({
+                     object: 'block', type: 'paragraph',
+                     paragraph: { rich_text: parseRichText(node) }
+                 });
+             }
+         });
+         
+         return blocks;
+    };
+
+    const showWritingNotionConnectDialog = () => {
+        const dialog = document.createElement('div');
+        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:20002; width:320px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; text-align:center;`;
+        dialog.innerHTML = `
+            <div style="font-size:18px; font-weight:600; margin-bottom:12px;">Notion</div>
+            <p style="font-size:14px; color:${isDark ? '#aaa' : '#666'}; margin-bottom:24px;">Connect your Notion workspace.</p>
+            <button id="cgpt-w-n-auth" style="width:100%; padding:10px; background:#000; color:#fff; border:none; border-radius:6px; font-weight:600; cursor:pointer; margin-bottom:12px;">Connect Notion</button>
+            <button id="cgpt-w-n-cancel" style="width:100%; padding:8px; background:none; border:none; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Cancel</button>
+        `;
+        document.body.appendChild(dialog); 
+        
+        dialog.querySelector('#cgpt-w-n-cancel').onclick = () => dialog.remove();
+        dialog.querySelector('#cgpt-w-n-auth').onclick = () => {
+             const btn = dialog.querySelector('#cgpt-w-n-auth');
+             btn.innerHTML = 'Connecting...';
+             chrome.runtime.sendMessage({ action: 'notion_auth' }, (response) => {
+                 if (response && response.success) {
+                     chrome.storage.local.set({
+                         navgpt_notion_token: response.token,
+                         navgpt_notion_workspace: response.workspaceName
+                     }, () => {
+                         dialog.remove();
+                         showWritingNotionPageSelectDialog(response.token, response.workspaceName);
+                     });
+                 } else {
+                     alert('Connection failed');
+                     btn.innerHTML = 'Connect Notion';
+                 }
+             });
+        };
+    };
+
+    const showWritingNotionPageSelectDialog = (token, workspaceName) => {
+        const dialog = document.createElement('div');
+        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:20002; width:400px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; display:flex; flex-direction:column; max-height:80vh;`;
+        dialog.innerHTML = `
+            <div style="font-size:16px; font-weight:600; margin-bottom:16px; display:flex; justify-content:space-between;">
+                <span>Export to ${workspaceName}</span>
+                <button id="cgpt-w-n-close" style="background:none; border:none; cursor:pointer;">✕</button>
+            </div>
+            <input type="text" id="cgpt-w-n-search" placeholder="Search pages..." style="padding:10px; border-radius:6px; border:1px solid ${isDark ? '#444' : '#ddd'}; background:${isDark ? '#3a3a3a' : '#f5f5f5'}; margin-bottom:12px;">
+            <div id="cgpt-w-n-list" style="flex:1; overflow-y:auto; min-height:200px; display:flex; flex-direction:column; gap:4px; margin-bottom:16px;"></div>
+            <div style="display:flex; justify-content:flex-end;">
+                 <button id="cgpt-w-n-export" disabled style="padding:8px 16px; background:#3b82f6; color:#fff; border:none; border-radius:6px; opacity:0.5;">Export</button>
+            </div>
+        `;
+        document.body.appendChild(dialog);
+        
+        const list = dialog.querySelector('#cgpt-w-n-list');
+        const searchInput = dialog.querySelector('#cgpt-w-n-search');
+        const exportBtn = dialog.querySelector('#cgpt-w-n-export');
+        let selectedPageId = null;
+        let pages = [];
+
+        const loadPages = async (query = '') => {
+            list.innerHTML = `<div style="padding:20px; text-align:center;">Searching...</div>`;
+            try {
+                pages = await WritingNotionAPI.search(token, query);
+                renderList();
+            } catch (e) {
+                list.innerHTML = `<div style="padding:10px; color:red;">Error: ${e.message}</div>`;
+            }
+        };
+
+        const renderList = () => {
+            list.innerHTML = '';
+            if (pages.length === 0) { list.innerHTML = `<div style="padding:20px; text-align:center;">No pages found</div>`; return; }
+            pages.forEach(p => {
+                const item = document.createElement('div');
+                item.style.cssText = `padding:10px; border-radius:6px; cursor:pointer; display:flex; align-items:center; gap:10px; font-size:13px; border:1px solid transparent;`;
+                const icon = p.icon?.emoji || (p.object === 'database' ? '🗄️' : '📄');
+                item.innerHTML = `<span>${icon}</span> <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${p.title}</span>`;
+                item.onclick = () => {
+                    selectedPageId = p.id;
+                    exportBtn.disabled = false;
+                    exportBtn.style.opacity = '1';
+                    exportBtn.innerHTML = p.object === 'database' ? 'Create Page' : 'Export';
+                    Array.from(list.children).forEach(c => c.style.background = 'none');
+                    item.style.background = isDark ? '#3b82f6' : '#bfdbfe';
+                };
+                list.appendChild(item);
+            });
+        };
+
+        loadPages();
+        let timer;
+        searchInput.oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => loadPages(e.target.value), 500); };
+        dialog.querySelector('#cgpt-w-n-close').onclick = () => dialog.remove();
+        
+        exportBtn.onclick = async () => {
+             if (!selectedPageId) return;
+             exportBtn.innerHTML = 'Exporting...';
+             try {
+                 const blocks = buildWritingNotionBlocks();
+                 const selectedPage = pages.find(p => p.id === selectedPageId);
+                 if (selectedPage?.object === 'database') {
+                     await WritingNotionAPI.createPage(token, selectedPageId, this.writingTitle || 'Untitled', blocks);
+                 } else {
+                     await WritingNotionAPI.appendBlocks(token, selectedPageId, blocks);
+                 }
+                 showToast('Exported successfully!');
+                 dialog.remove();
+             } catch (e) {
+                 alert('Export failed: ' + e.message);
+                 exportBtn.innerHTML = 'Export';
+             }
+        };
+    };
+    
+    // Initialize Slash Menu
+    this.setupSlashMenu(editor);
+
+  } // End toggleWritingMode
+
+  setupSlashMenu(editor) {
+      // 1. Create Menu UI
+      let menu = document.getElementById('cgpt-slash-menu');
+      if (menu) menu.remove();
+      
+      menu = document.createElement('div');
+      menu.id = 'cgpt-slash-menu';
+      const isDark = this.detectDarkMode();
+      menu.style.cssText = `
+          position: fixed; display: none; flex-direction: column;
+          background: ${isDark ? '#2d2d30' : '#fff'};
+          border: 1px solid ${isDark ? '#444' : '#ddd'};
+          border-radius: 6px;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+          z-index: 20005; width: 220px; max-height: 300px;
+          overflow-y: auto; padding: 6px; font-family: -apple-system, sans-serif;
+      `;
+      document.body.appendChild(menu);
+  
+      const commands = [
+          { id: 'h1', label: 'Heading 1', icon: 'H1', desc: 'Big section heading', cmd: 'formatBlock', val: 'H1' },
+          { id: 'h2', label: 'Heading 2', icon: 'H2', desc: 'Medium section heading', cmd: 'formatBlock', val: 'H2' },
+          { id: 'h3', label: 'Heading 3', icon: 'H3', desc: 'Small section heading', cmd: 'formatBlock', val: 'H3' },
+          { id: 'ul', label: 'Bullet List', icon: '•', desc: 'Create a simple bulleted list', cmd: 'insertUnorderedList' },
+          { id: 'ol', label: 'Numbered List', icon: '1.', desc: 'Create a list with numbering', cmd: 'insertOrderedList' },
+          { id: 'quote', label: 'Quote', icon: '“', desc: 'Capture a quote', cmd: 'formatBlock', val: 'BLOCKQUOTE' },
+          { id: 'code', label: 'Code Block', icon: '<>', desc: 'Capture a code snippet', cmd: 'formatBlock', val: 'PRE' },
+          { id: 'div', label: 'Divider', icon: '—', desc: 'Visually divide sections', cmd: 'insertHorizontalRule' },
+          { id: 'bold', label: 'Bold', icon: 'B', desc: 'Toggle bold', cmd: 'bold' },
+          { id: 'italic', label: 'Italic', icon: 'I', desc: 'Toggle italic', cmd: 'italic' }
+      ];
+  
+      let activeIndex = 0;
+      let filteredCommands = [];
+  
+      const renderMenu = (filter = '') => {
+          menu.innerHTML = '';
+          filteredCommands = commands.filter(c => 
+              c.id.toLowerCase().startsWith(filter.toLowerCase()) || 
+              c.label.toLowerCase().includes(filter.toLowerCase())
+          );
+  
+          if (filteredCommands.length === 0) {
+              menu.style.display = 'none';
+              return;
+          }
+  
+          filteredCommands.forEach((cmd, idx) => {
+              const item = document.createElement('div');
+              const isActive = idx === activeIndex;
+              item.style.cssText = `
+                  padding: 8px 12px; cursor: pointer; border-radius: 4px;
+                  display: flex; align-items: center; gap: 10px;
+                  background: ${isActive ? (isDark ? '#3b82f6' : '#edf5ff') : 'transparent'};
+                  color: ${isActive && isDark ? '#fff' : (isDark ? '#ececf1' : '#333')};
+                  transition: background 0.1s;
+              `;
+              item.innerHTML = `
+                  <div style="width:24px; height:24px; display:flex; align-items:center; justify-content:center; border:1px solid ${isDark ? '#555' : '#eee'}; border-radius:4px; font-size:11px; font-weight:700; background:${isDark ? '#333' : '#fff'}; color:${isDark ? '#fff' : '#000'};">${cmd.icon}</div>
+                  <div style="flex:1;">
+                      <div style="font-size:13px; font-weight:600;">${cmd.label}</div>
+                      <div style="font-size:11px; opacity:0.7;">${cmd.desc}</div>
+                  </div>
+              `;
+              item.onmouseenter = () => { activeIndex = idx; renderMenu(filter); };
+              item.onclick = (e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  executeCmd(cmd);
+              };
+              menu.appendChild(item);
+          });
+          
+          if (filteredCommands.length > 0) {
+               menu.style.display = 'flex';
+               // Auto-scroll
+               const activeItem = menu.children[activeIndex];
+               if(activeItem) activeItem.scrollIntoView({ block: 'nearest' });
+          }
+      };
+  
+      const executeCmd = (cmd) => {
+          editor.focus();
+          
+          const sel = window.getSelection();
+          if (!sel.rangeCount) return;
+
+          const range = sel.getRangeAt(0);
+          let textNode = range.startContainer;
+          if (textNode.nodeType !== 3) {
+              // If not text node, try to find one? 
+              // Usually we are typing, so it IS a text node.
+          }
+
+          // 1. Remove the slash command text (e.g., "/bold")
+          if (textNode.nodeType === 3) {
+             const content = textNode.textContent;
+             // We assume the cursor is AFTER the command if triggered by Space/Enter
+             // or we need to find the command string ending at cursor or near it.
+             
+             // The simple lastIndexOf strategy works if we assume user JUST typed it.
+             const offset = range.endOffset;
+             const slashIndex = content.lastIndexOf('/', offset - 1);
+             
+             if (slashIndex !== -1) {
+                 // Define range for the command text "/cmd"
+                 const cmdRange = document.createRange();
+                 cmdRange.setStart(textNode, slashIndex);
+                 cmdRange.setEnd(textNode, offset);
+                 cmdRange.deleteContents();
+                 
+                 // Update textNode reference if needed, though deleteContents keeps it valid usually
+             }
+          }
+
+          // 2. Execute Command
+          // Inline commands: Apply to the WHOLE BLOCK text (User requirement: "format existing text")
+          const inlineCmds = ['bold', 'italic', 'underline', 'strikeThrough', 'subscript', 'superscript'];
+          
+          if (inlineCmds.includes(cmd.cmd) || (cmd.cmd === 'formatBlock' && cmd.val === 'PRE')) {
+              // Select the entire parent block content to apply style
+              const parentBlock = textNode.parentElement || editor;
+              
+              // Don't select if it's the editor root itself, try to find closest block
+              const block = parentBlock.closest('div, p, h1, h2, h3, h4, h5, li, blockquote, pre') || parentBlock;
+              
+              if (block && block !== editor && block.isContentEditable) {
+                  const blockRange = document.createRange();
+                  blockRange.selectNodeContents(block);
+                  sel.removeAllRanges();
+                  sel.addRange(blockRange);
+                  
+                  // Execute
+                  if (cmd.cmd === 'formatBlock') { // Code block case
+                      document.execCommand('formatBlock', false, cmd.val);
+                  } else {
+                      document.execCommand(cmd.cmd, false, null);
+                  }
+                  
+                  // Collapse to end
+                  sel.collapseToEnd();
+              } else {
+                   // Fallback for weird selection
+                   document.execCommand(cmd.cmd, false, null);
+              }
+          } 
+          else {
+              // Block Commands (Headings, Lists, etc.)
+              // These usually work on the collapsed cursor inside the block
+              if (cmd.cmd === 'formatBlock') {
+                   document.execCommand('formatBlock', false, cmd.val);
+              } else {
+                   document.execCommand(cmd.cmd, false, cmd.val || null);
+              }
+          }
+          
+          menu.style.display = 'none';
+          activeIndex = 0;
+      };
+  
+      // Listeners
+      editor.addEventListener('keydown', (e) => {
+          if (menu.style.display === 'flex') {
+              if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  activeIndex = (activeIndex + 1) % filteredCommands.length;
+                  renderMenu(menu.dataset.filter || '');
+              } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  activeIndex = (activeIndex - 1 + filteredCommands.length) % filteredCommands.length;
+                  renderMenu(menu.dataset.filter || '');
+              } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (filteredCommands[activeIndex]) executeCmd(filteredCommands[activeIndex]);
+              } else if (e.key === 'Escape') {
+                  menu.style.display = 'none';
+              }
+          }
+          
+          // Direct Execution (Space)
+          if (e.code === 'Space' && !e.shiftKey) { 
+               const sel = window.getSelection();
+               if (sel.isCollapsed && sel.anchorNode.nodeType === 3) {
+                   const text = sel.anchorNode.textContent;
+                   const offset = sel.anchorOffset;
+                   const slashIndex = text.lastIndexOf('/', offset);
+                   if (slashIndex !== -1 && slashIndex < offset) {
+                       const typedCode = text.substring(slashIndex + 1, offset).toLowerCase();
+                       // Strict match for direct commands (no partials)
+                       const match = commands.find(c => c.id === typedCode);
+                       if (match) {
+                           e.preventDefault(); 
+                           executeCmd(match); 
+                       }
+                   }
+               }
+          }
+      });
+  
+      editor.addEventListener('keyup', (e) => {
+          if (e.key === '/') {
+               activeIndex = 0;
+               menu.dataset.filter = '';
+               renderMenu('');
+               positionMenu();
+               return;
+          }
+          
+          if (menu.style.display === 'flex') {
+               // Update Filter
+               const sel = window.getSelection();
+               if(sel.rangeCount) {
+                   const text = sel.anchorNode.textContent;
+                   const slashIdx = text.lastIndexOf('/');
+                   if(slashIdx !== -1) {
+                       const query = text.substring(slashIdx + 1);
+                       if(query.includes(' ') || query.length > 10) { 
+                           menu.style.display = 'none'; 
+                       } else {
+                           menu.dataset.filter = query;
+                           renderMenu(query);
+                       }
+                   } else {
+                       menu.style.display = 'none';
+                   }
+               }
+          }
+      });
+      
+      const positionMenu = () => {
+          const sel = window.getSelection();
+          if(sel.rangeCount) {
+              const range = sel.getRangeAt(0);
+              const rect = range.getBoundingClientRect();
+              menu.style.top = (rect.bottom + 8) + 'px';
+              menu.style.left = rect.left + 'px';
+          }
+      };
+      
+      // Close on click outside
+      document.addEventListener('mousedown', (e) => {
+          if (menu && menu.style.display === 'flex' && !menu.contains(e.target) && !editor.contains(e.target)) {
+              menu.style.display = 'none';
+          }
+      });
+  }
+
   setupSelectionMenu() {
     let menu = null;
 
@@ -309,6 +1377,61 @@
           };
 
           menu.appendChild(sendBtn);
+          
+          // Send to Writing Canvas Button
+          const writingBtn = document.createElement('button');
+          writingBtn.title = 'Send to Writing Doc';
+          writingBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>`;
+          writingBtn.style.cssText = `
+            display: flex; align-items: center; justify-content: center;
+            width: 32px; height: 32px;
+            border: none; border-radius: 6px;
+            background: transparent; color: inherit;
+            cursor: pointer; transition: background 0.2s;
+          `;
+          writingBtn.onmouseenter = () => writingBtn.style.background = isDarkTheme() ? '#3e3f42' : '#f0f0f0';
+          writingBtn.onmouseleave = () => writingBtn.style.background = 'transparent';
+
+          writingBtn.onmousedown = (e) => e.stopPropagation();
+          writingBtn.onclick = (e) => {
+             e.stopPropagation();
+             e.preventDefault();
+             const selText = window.getSelection().toString().trim();
+             if (!selText) return;
+             
+             const cid = getCid();
+             const storageKey = `cgpt-writing-${cid}`;
+             
+             chrome.storage.local.get([storageKey], (res) => {
+                 const data = res[storageKey] || {};
+                 let content = data.content || '';
+                 
+                 // Append
+                 const cleanContent = content.replace(/<p style="color:#aaa;">Write, Use "\/" \+ Space to format existing text, "\/" \+ "enter" to insert format<\/p>/g, '')
+                                             .replace(/<p>Press 'space' to ask AI, or just start writing...<\/p>/g, '');
+                 content = cleanContent + (cleanContent ? '\n\n' : '') + selText;
+                 
+                 const newData = { ...data, content };
+                 
+                 chrome.storage.local.set({ [storageKey]: newData }, () => {
+                     // Update local state
+                     this.writingContent = content;
+                     
+                     // Update if open
+                     const panel = document.getElementById('cgpt-writing-panel');
+                     if (panel) {
+                         const editor = panel.querySelector('[contenteditable="true"]:not([placeholder="Untitled"])');
+                         if (editor) editor.innerHTML = content; 
+                     }
+                     
+                     showToast('Sent to Writing Doc');
+                     if (menu) menu.style.display = 'none';
+                     window.getSelection().removeAllRanges();
+                 });
+             });
+          };
+          menu.appendChild(writingBtn);
+
           // Add Divider
           const div = document.createElement('div');
           div.style.cssText = 'width:1px; height:20px; background: ' + (isDarkTheme() ? '#555' : '#ddd');
