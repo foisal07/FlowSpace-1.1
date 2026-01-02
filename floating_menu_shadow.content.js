@@ -237,7 +237,15 @@
     
     // Animation
     const style = document.createElement('style');
-    style.textContent = `@keyframes slideInRight { from { transform: translateX(100%); } to { transform: translateX(0); } }`;
+    style.textContent = `
+        @keyframes slideInRight { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        /* Editor List Styles */
+        #cgpt-writing-panel ul { list-style-type: disc !important; margin-left: 24px !important; padding-left: 20px !important; }
+        #cgpt-writing-panel ol { list-style-type: decimal !important; margin-left: 24px !important; padding-left: 20px !important; }
+        #cgpt-writing-panel li { margin-bottom: 4px; display: list-item !important; }
+        /* Divider Styles */
+        #cgpt-writing-panel hr { border: 0 !important; border-top: 2px solid ${isDark ? '#444' : '#ddd'} !important; margin: 50px 0 !important; display: block !important; }
+    `;
     panel.appendChild(style);
     
     // Header
@@ -1009,11 +1017,14 @@
           { id: 'h1', label: 'Heading 1', icon: 'H1', desc: 'Big section heading', cmd: 'formatBlock', val: 'H1' },
           { id: 'h2', label: 'Heading 2', icon: 'H2', desc: 'Medium section heading', cmd: 'formatBlock', val: 'H2' },
           { id: 'h3', label: 'Heading 3', icon: 'H3', desc: 'Small section heading', cmd: 'formatBlock', val: 'H3' },
+          { id: 'p', label: 'Paragraph', icon: 'P', desc: 'Standard text', cmd: 'formatBlock', val: 'P' },
           { id: 'ul', label: 'Bullet List', icon: '•', desc: 'Create a simple bulleted list', cmd: 'insertUnorderedList' },
+          { id: '.', label: 'Bullet List', icon: '•', desc: 'Shortcut', cmd: 'insertUnorderedList', hidden: true },
           { id: 'ol', label: 'Numbered List', icon: '1.', desc: 'Create a list with numbering', cmd: 'insertOrderedList' },
-          { id: 'quote', label: 'Quote', icon: '“', desc: 'Capture a quote', cmd: 'formatBlock', val: 'BLOCKQUOTE' },
-          { id: 'code', label: 'Code Block', icon: '<>', desc: 'Capture a code snippet', cmd: 'formatBlock', val: 'PRE' },
+          { id: '1.', label: 'Numbered List', icon: '1.', desc: 'Shortcut', cmd: 'insertOrderedList', hidden: true },
+          // Removed quote and code as requested
           { id: 'div', label: 'Divider', icon: '—', desc: 'Visually divide sections', cmd: 'insertHorizontalRule' },
+          { id: 'd', label: 'Divider', icon: '—', desc: 'Shortcut', cmd: 'insertHorizontalRule', hidden: true },
           { id: 'bold', label: 'Bold', icon: 'B', desc: 'Toggle bold', cmd: 'bold' },
           { id: 'italic', label: 'Italic', icon: 'I', desc: 'Toggle italic', cmd: 'italic' }
       ];
@@ -1024,8 +1035,9 @@
       const renderMenu = (filter = '') => {
           menu.innerHTML = '';
           filteredCommands = commands.filter(c => 
-              c.id.toLowerCase().startsWith(filter.toLowerCase()) || 
-              c.label.toLowerCase().includes(filter.toLowerCase())
+              !c.hidden && // Filter out hidden shortcuts
+              (c.id.toLowerCase().startsWith(filter.toLowerCase()) || 
+              c.label.toLowerCase().includes(filter.toLowerCase()))
           );
   
           if (filteredCommands.length === 0) {
@@ -10353,11 +10365,6 @@ _Italic text_ with _underscores_`;
           .dark .cgpt-wm-search input, .dark-mode .cgpt-wm-search input { background: rgba(255,255,255,0.1); }
           .dark .cgpt-wm-search input:focus, .dark-mode .cgpt-wm-search input:focus { background: rgba(255,255,255,0.15); box-shadow: none; }
           .dark .cgpt-work-manager-sidebar, .dark-mode .cgpt-work-manager-sidebar { border-right-color: #444 !important; }
-          .dark .cgpt-work-manager-main > div:first-child, .dark-mode .cgpt-work-manager-main > div:first-child { border-bottom-color: #444 !important; }
-          .dark .cgpt-wm-chat-item, .dark-mode .cgpt-wm-chat-item { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.1); }
-          .dark .cgpt-wm-chat-item:hover, .dark-mode .cgpt-wm-chat-item:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.3); background: rgba(255,255,255,0.08); }
-          .dark .cgpt-wm-chat-actions, .dark-mode .cgpt-wm-chat-actions { background: #2d2d30; border-color: rgba(255,255,255,0.1); }
-          .dark .cgpt-wm-chat-actions button:hover, .dark-mode .cgpt-wm-chat-actions button:hover { background: rgba(255,255,255,0.1); color: #fff; }
           .dark .cgpt-wm-sidebar-action-btn:hover, .dark-mode .cgpt-wm-sidebar-action-btn:hover { background: rgba(255,255,255,0.1); }
         `;
         document.head.appendChild(style);
