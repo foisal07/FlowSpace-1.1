@@ -416,14 +416,14 @@
         }
 
         // 3. Check Free Tier Usage
-        // Limit: 1 unique chat (reverted to 1)
+        // Limit: 3 unique chats
         let usage = local.visual_canvas_usage || [];
         
         // If already used in this chat, allow
         if (usage.includes(cid)) return true;
 
-        // If usage < 1, allow and track
-        if (usage.length < 1) {
+        // If usage < 3, allow and track
+        if (usage.length < 3) {
             usage.push(cid);
             chrome.storage.local.set({ visual_canvas_usage: usage });
             return true;
@@ -502,7 +502,7 @@
                     margin: 0 0 32px 0;
                     padding: 0 10px;
                 ">
-                    You've reached the free limit of 1 Visual Canvas chat. Upgrade to unlock unlimited visual thinking.
+                    You've reached the free limit of 3 Visual Canvas chats. Upgrade to unlock unlimited visual thinking.
                 </p>
 
                 <div style="
