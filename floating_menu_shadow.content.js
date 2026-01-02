@@ -595,7 +595,7 @@
     const showToast = (message) => {
         const toast = document.createElement('div');
         toast.style.cssText = `
-            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            position: fixed; top: 30px; left: 50%; transform: translateX(-50%);
             background: #333; color: white; padding: 12px 24px; border-radius: 8px;
             font-size: 14px; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
             z-index: 2147483647; opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
@@ -725,11 +725,15 @@
                  });
              });
          },
-         createPage: (token, databaseId, title, children) => {
+         createPage: (token, parentId, parentType, title, children) => {
              return new Promise((resolve, reject) => {
                  const body = {
-                     parent: { database_id: databaseId },
-                     properties: { Name: { title: [{ text: { content: title } }] } },
+                     parent: { [parentType === 'database' ? 'database_id' : 'page_id']: parentId },
+                     properties: {
+                         [parentType === 'database' ? 'Name' : 'title']: {
+                             title: [{ text: { content: title } }]
+                         }
+                     },
                      children: children
                  };
                  chrome.runtime.sendMessage({ action: 'notion_create_page', token, body }, (res) => {
@@ -916,22 +920,44 @@
         const dialog = document.createElement('div');
         dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:20002; width:400px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; display:flex; flex-direction:column; max-height:80vh;`;
         dialog.innerHTML = `
-            <div style="font-size:16px; font-weight:600; margin-bottom:16px; display:flex; justify-content:space-between;">
-                <span>Export to ${workspaceName}</span>
+            <div style="font-size:16px; font-weight:600; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span>Export to ${workspaceName}</span>
+                    <button id="cgpt-w-n-header-reconnect" style="font-size:11px; padding:2px 6px; border:1px solid ${isDark ? '#555' : '#ddd'}; background:none; border-radius:4px; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Access new</button>
+                </div>
                 <button id="cgpt-w-n-close" style="background:none; border:none; cursor:pointer;">✕</button>
             </div>
             <input type="text" id="cgpt-w-n-search" placeholder="Search pages..." style="padding:10px; border-radius:6px; border:1px solid ${isDark ? '#444' : '#ddd'}; background:${isDark ? '#3a3a3a' : '#f5f5f5'}; margin-bottom:12px;">
             <div id="cgpt-w-n-list" style="flex:1; overflow-y:auto; min-height:200px; display:flex; flex-direction:column; gap:4px; margin-bottom:16px;"></div>
-            <div style="display:flex; justify-content:flex-end;">
-                 <button id="cgpt-w-n-export" disabled style="padding:8px 16px; background:#3b82f6; color:#fff; border:none; border-radius:6px; opacity:0.5;">Export</button>
+            
+            <div style="font-size:13px; margin-bottom:12px; display:flex; align-items:center; gap:8px;"></div>
+            
+            <div style="display:flex; justify-content:flex-end; gap: 10px;">            
+                 <button id="cgpt-w-n-create-sub" disabled style="padding:8px 16px;  color:${isDark ? '#fff' : '#333'}; border:none; border-radius:6px; font-weight:500; cursor:pointer; opacity:0.5;">Create new page</button>
+                 <button id="cgpt-w-n-add-existing" disabled style="padding:8px 16px;  color:#fff; border:none;
+                 background:${isDark ? '#444' : '#eee'}; border-radius:6px; font-weight:500; cursor:pointer; opacity:0.5;">Export</button>
+
             </div>
         `;
         document.body.appendChild(dialog);
         
         const list = dialog.querySelector('#cgpt-w-n-list');
         const searchInput = dialog.querySelector('#cgpt-w-n-search');
-        const exportBtn = dialog.querySelector('#cgpt-w-n-export');
+        
+        const btnExport = dialog.querySelector('#cgpt-w-n-add-existing');
+        const btnCreateNew = dialog.querySelector('#cgpt-w-n-create-sub');
+        const headerReconnectBtn = dialog.querySelector('#cgpt-w-n-header-reconnect');
+
+        // Header Reconnect Handler
+        headerReconnectBtn.onclick = () => {
+            chrome.storage.local.remove(['navgpt_notion_token', 'navgpt_notion_workspace'], () => {
+                dialog.remove();
+                showWritingNotionConnectDialog();
+            });
+        };
+        
         let selectedPageId = null;
+        let selectedPageType = null;
         let pages = [];
 
         const loadPages = async (query = '') => {
@@ -946,45 +972,97 @@
 
         const renderList = () => {
             list.innerHTML = '';
-            if (pages.length === 0) { list.innerHTML = `<div style="padding:20px; text-align:center;">No pages found</div>`; return; }
+            if (pages.length === 0) {
+                 list.innerHTML = `
+                    <div style="padding:24px; text-align:center; color:${isDark ? '#aaa' : '#666'}; font-size:13px; line-height:1.6;">
+                        <div style="font-weight:600; margin-bottom:8px;">No pages found</div>
+                        <div style="margin-bottom:16px;">
+                            Make sure you have granted access to the specific pages you want to export to.
+                            <br>Go to the page in Notion > <b>...</b> > <b>Connections</b> > Add <b>FlowSpace</b>.
+                        </div>
+                        <button id="cgpt-w-n-reconnect" style="padding:8px 12px; background:${isDark ? '#444' : '#eee'}; border:none; border-radius:6px; cursor:pointer; color:inherit; font-size:12px;">
+                            Reconnect & Update Access
+                        </button>
+                    </div>
+                 `;
+                 
+                 const reconnectBtn = list.querySelector('#cgpt-w-n-reconnect');
+                 if(reconnectBtn) {
+                     reconnectBtn.onclick = () => {
+                         chrome.storage.local.remove(['navgpt_notion_token', 'navgpt_notion_workspace'], () => {
+                             dialog.remove();
+                             showWritingNotionConnectDialog();
+                         });
+                     };
+                 }
+                 return;
+            }
             pages.forEach(p => {
                 const item = document.createElement('div');
                 item.style.cssText = `padding:10px; border-radius:6px; cursor:pointer; display:flex; align-items:center; gap:10px; font-size:13px; border:1px solid transparent;`;
                 const icon = p.icon?.emoji || (p.object === 'database' ? '🗄️' : '📄');
+
                 item.innerHTML = `<span>${icon}</span> <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${p.title}</span>`;
                 item.onclick = () => {
                     selectedPageId = p.id;
-                    exportBtn.disabled = false;
-                    exportBtn.style.opacity = '1';
-                    exportBtn.innerHTML = p.object === 'database' ? 'Create Page' : 'Export';
+                    selectedPageType = p.object;
+                    
+                    // Button Logic
+                    if (p.object === 'database') {
+                        // Database: Export (Append) not allowed, only Create New
+                        btnExport.disabled = true;
+                        btnExport.style.opacity = '0.5';
+                        
+                        btnCreateNew.disabled = false;
+                        btnCreateNew.style.opacity = '1';
+                    } else {
+                        // Page: Both allowed
+                        btnExport.disabled = false;
+                        btnExport.style.opacity = '1';
+                        
+                        btnCreateNew.disabled = false;
+                        btnCreateNew.style.opacity = '1';
+                    }
+
                     Array.from(list.children).forEach(c => c.style.background = 'none');
                     item.style.background = isDark ? '#3b82f6' : '#bfdbfe';
                 };
                 list.appendChild(item);
             });
         };
-
+        
         loadPages();
         let timer;
         searchInput.oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => loadPages(e.target.value), 500); };
         dialog.querySelector('#cgpt-w-n-close').onclick = () => dialog.remove();
         
-        exportBtn.onclick = async () => {
+        // Handler: Export (Append)
+        btnExport.onclick = async () => {
              if (!selectedPageId) return;
-             exportBtn.innerHTML = 'Exporting...';
+             btnExport.innerHTML = 'Exporting...';
              try {
                  const blocks = buildWritingNotionBlocks();
-                 const selectedPage = pages.find(p => p.id === selectedPageId);
-                 if (selectedPage?.object === 'database') {
-                     await WritingNotionAPI.createPage(token, selectedPageId, this.writingTitle || 'Untitled', blocks);
-                 } else {
-                     await WritingNotionAPI.appendBlocks(token, selectedPageId, blocks);
-                 }
+                 await WritingNotionAPI.appendBlocks(token, selectedPageId, blocks);
                  showToast('Exported successfully!');
                  dialog.remove();
              } catch (e) {
                  alert('Export failed: ' + e.message);
-                 exportBtn.innerHTML = 'Export';
+                 btnExport.innerHTML = 'Export';
+             }
+        };
+
+        // Handler: Create New Page (Sub Page)
+        btnCreateNew.onclick = async () => {
+             if (!selectedPageId) return;
+             btnCreateNew.innerHTML = 'Creating...';
+             try {
+                 const blocks = buildWritingNotionBlocks();
+                 await WritingNotionAPI.createPage(token, selectedPageId, selectedPageType, this.writingTitle || 'Untitled', blocks);
+                 showToast('Page created successfully!');
+                 dialog.remove();
+             } catch (e) {
+                 alert('Export failed: ' + e.message);
+                 btnCreateNew.innerHTML = 'Create new page';
              }
         };
     };
@@ -2340,7 +2418,7 @@
        if (shapeBtn) {
            shapeBtn.addEventListener('click', (e) => {
                e.stopPropagation();
-               console.log('[NavGPT] Shape button clicked');
+               
                if (typeof showToast === 'function') showToast('Shape tool coming soon!');
            });
        }
@@ -2421,7 +2499,7 @@
                  });
              });
              
-             console.log('[NavGPT] Exporting', cardsToExport.length, 'cards from', selectedSections.length, 'selected sections');
+             
          }
 
          cardsToExport.forEach(data => {
@@ -2443,10 +2521,10 @@
          const date = new Date().toLocaleString();
 
             if (format === 'notion') {
-             console.log('[NavGPT] Export Notion clicked');
+             
              // Check for existing token
              chrome.storage.local.get(['navgpt_notion_token', 'navgpt_notion_workspace'], (result) => {
-                 console.log('[NavGPT] Token found?', !!result.navgpt_notion_token);
+                 
                  const token = result.navgpt_notion_token;
                  if (!token) {
                      // Show Connect Dialog
@@ -2538,10 +2616,10 @@
       };
 
       const showToast = (message, duration = 3000) => {
-          console.log('[NavGPT] showToast called:', message);
+          
           const toast = document.createElement('div');
           toast.style.cssText = `
-              position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+              position: fixed; top: 30px; left: 50%; transform: translateX(-50%);
               background: #333; color: white; padding: 12px 24px; border-radius: 8px;
               font-size: 14px; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
               z-index: 2147483647; opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
@@ -2563,10 +2641,10 @@
       };
 
       // --- Notion Integration Helpers ---  
-      console.log('[NavGPT] Notion Helpers Initialized');
+      
 
       const showNotionConnectDialog = () => {
-        console.log('[NavGPT] Showing Connect Dialog');
+        
         // Create Dialog
         const dialog = document.createElement('div');
         dialog.style.cssText = `position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:20000; width:320px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; text-align:center;`;
@@ -2594,10 +2672,10 @@
              const btn = dialog.querySelector('#cgpt-notion-auth-btn');
              btn.disabled = true;
              btn.innerHTML = 'Connecting...';
-             console.log('[NavGPT] Sending auth message...');
+             
              
              chrome.runtime.sendMessage({ action: 'notion_auth' }, (response) => {
-                 console.log('[NavGPT] Auth response:', response);
+                 
                  if (response && response.success) {
                      // Save token
                      chrome.storage.local.set({
@@ -2620,13 +2698,16 @@
     };
 
     const showNotionPageSelectDialog = (token, workspaceName) => {
-        console.log('[NavGPT] Showing Page Select Dialog');
+        
         const dialog = document.createElement('div');
         dialog.style.cssText = `position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:20000; width:400px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; display:flex; flex-direction:column; max-height:80vh;`;
         
         dialog.innerHTML = `
             <div style="font-size:16px; font-weight:600; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; display:flex; justify-content:space-between; align-items:center;">
-                <span>Export to ${workspaceName || 'Notion'}</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span>Export to ${workspaceName || 'Notion'}</span>
+                    <button id="cgpt-notion-header-reconnect" style="font-size:11px; padding:2px 6px; border:1px solid ${isDark ? '#555' : '#ddd'}; background:none; border-radius:4px; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Access new</button>
+                </div>
                 <button id="cgpt-notion-close" style="background:none; border:none; cursor:pointer; color:inherit;">✕</button>
             </div>
             
@@ -2636,10 +2717,11 @@
                 <div style="padding:20px; text-align:center; color:${isDark ? '#666' : '#999'};">Loading pages...</div>
             </div>
             
-            <div style="display:flex; justify-content:flex-end;">
-                 <button id="cgpt-notion-export-confirm" disabled style="padding:8px 16px; background:#3b82f6; color:#fff; border:none; border-radius:6px; font-weight:500; cursor:pointer; opacity:0.5;">
-                    Export
-                 </button>
+            <div style="font-size:13px; margin-bottom:12px; display:flex; align-items:center; gap:8px;"></div>
+            
+            <div style="display:flex; justify-content:flex-end; gap: 10px;">
+                             <button id="cgpt-notion-create-sub" disabled style="padding:8px 16px;  color:${isDark ? '#fff' : '#333'}; border:none; border-radius:6px; font-weight:500; cursor:pointer; opacity:0.5;">Create new page</button>
+                 <button id="cgpt-notion-add-existing" disabled style="padding:8px 16px; background:${isDark ? '#444' : '#eee'};color:#fff; border:none; border-radius:6px; font-weight:500; cursor:pointer; opacity:0.5;">Export</button>
             </div>
         `;
         
@@ -2647,17 +2729,30 @@
         
         const list = dialog.querySelector('#cgpt-notion-list');
         const searchInput = dialog.querySelector('#cgpt-notion-search');
-        const exportBtn = dialog.querySelector('#cgpt-notion-export-confirm');
+        
+        const btnExport = dialog.querySelector('#cgpt-notion-add-existing');
+        const btnCreateNew = dialog.querySelector('#cgpt-notion-create-sub');
+        const headerReconnectBtn = dialog.querySelector('#cgpt-notion-header-reconnect');
+
+        // Header Reconnect Handler
+        headerReconnectBtn.addEventListener('click', () => {
+             chrome.storage.local.remove(['navgpt_notion_token', 'navgpt_notion_workspace'], () => {
+                 dialog.remove();
+                 showNotionConnectDialog();
+             });
+        });
+        
         let selectedPageId = null;
+        let selectedPageType = null;
         let pages = [];
 
         // Fetch Pages
         const loadPages = async (query = '') => {
             list.innerHTML = `<div style="padding:20px; text-align:center; color:${isDark ? '#666' : '#999'};">Searching...</div>`;
             try {
-                console.log('[NavGPT] Searching pages:', query);
+                
                 const results = await NotionAPI.search(token, query);
-                console.log('[NavGPT] Search results:', results);
+                
                 pages = results;
                 renderList();
             } catch (e) {
@@ -2708,11 +2803,24 @@
                 });
                 item.addEventListener('click', () => {
                     selectedPageId = p.id;
-                    exportBtn.disabled = false;
-                    exportBtn.style.opacity = '1';
-                    
-                    // Update Button Text
-                    exportBtn.innerHTML = isDatabase ? 'Create Page' : 'Export';
+                    selectedPageType = p.object;
+                   
+                    // Button Logic
+                    if (p.object === 'database') {
+                        // Database: Export not allowed
+                        btnExport.disabled = true;
+                        btnExport.style.opacity = '0.5';
+                        
+                        btnCreateNew.disabled = false;
+                        btnCreateNew.style.opacity = '1';
+                    } else {
+                        // Page: Both allowed
+                        btnExport.disabled = false;
+                        btnExport.style.opacity = '1';
+                        
+                        btnCreateNew.disabled = false;
+                        btnCreateNew.style.opacity = '1';
+                    }
                     
                     // clear others
                     Array.from(list.children).forEach(c => c.style.background = 'none');
@@ -2721,7 +2829,7 @@
                 list.appendChild(item);
             });
         };
-
+        
         // Initial Load
         loadPages();
 
@@ -2734,34 +2842,36 @@
 
         dialog.querySelector('#cgpt-notion-close').addEventListener('click', () => dialog.remove());
 
-        exportBtn.addEventListener('click', async () => {
+        // Handler: Export (Append)
+        btnExport.onclick = async () => {
              if (!selectedPageId) return;
-             exportBtn.innerHTML = 'Exporting...';
-             exportBtn.disabled = true;
-             
+             btnExport.innerHTML = 'Exporting...';
              try {
                  const blocks = buildNotionBlocks(); // From current context
-                 
-                 // Check if selected item is a database
-                 const selectedPage = pages.find(p => p.id === selectedPageId);
-                 if (selectedPage && selectedPage.object === 'database') {
-                     // Create a new page in the database
-                     const chatTitle = (document.title || "Infinite Canvas").replace(' - ChatGPT', '');
-                     await NotionAPI.createPage(token, selectedPageId, chatTitle, blocks);
-                     if(typeof showToast === 'function') showToast('Page created in Database!', 3000);
-                 } else {
-                     // Append to existing page
-                     await NotionAPI.appendBlocks(token, selectedPageId, blocks);
-                     if(typeof showToast === 'function') showToast('Exported successfully!', 3000);
-                 }
-
+                 await NotionAPI.appendBlocks(token, selectedPageId, blocks);
+                 if(typeof showToast === 'function') showToast('Exported successfully!', 3000);
                  dialog.remove();
              } catch (e) {
                  alert('Export failed: ' + e.message);
-                 exportBtn.innerHTML = 'Export';
-                 exportBtn.disabled = false;
+                 btnExport.innerHTML = 'Export';
              }
-        });
+        };
+
+        // Handler: Create New Page
+        btnCreateNew.onclick = async () => {
+             if (!selectedPageId) return;
+             btnCreateNew.innerHTML = 'Creating...';
+             try {
+                 const blocks = buildNotionBlocks(); // From current context
+                 const chatTitle = (document.title || "Infinite Canvas").replace(' - ChatGPT', '');
+                 await NotionAPI.createPage(token, selectedPageId, selectedPageType, chatTitle, blocks);
+                 if(typeof showToast === 'function') showToast('Page created!', 3000);
+                 dialog.remove();
+             } catch (e) {
+                 alert('Export failed: ' + e.message);
+                 btnCreateNew.innerHTML = 'Create new page';
+             }
+        };
     };
 
     const NotionAPI = {
@@ -2787,12 +2897,12 @@
             if (page.properties && page.properties.Name && page.properties.Name.title && page.properties.Name.title.length > 0) return page.properties.Name.title[0].plain_text;
             return 'Untitled';
          },
-         createPage: (token, databaseId, title, children) => {
+         createPage: (token, parentId, parentType, title, children) => {
              return new Promise((resolve, reject) => {
                  const body = {
-                     parent: { database_id: databaseId },
+                     parent: { [parentType === 'database' ? 'database_id' : 'page_id']: parentId },
                      properties: {
-                         Name: { // Standard title property for databases
+                         [parentType === 'database' ? 'Name' : 'title']: { 
                              title: [
                                  { text: { content: title } }
                              ]
