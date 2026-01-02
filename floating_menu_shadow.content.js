@@ -342,7 +342,7 @@
         if (this.writingContent) {
             editor.innerHTML = this.writingContent;
         } else {
-            editor.innerHTML = `<p style="color:#aaa;">Write, Use "/" + Space to format existing text, "/" + "enter" to insert format</p>`;
+            editor.innerHTML = `<p style="color:#aaa;">Press "/ + format" then "Space" to format text, ex: write "/h2" then press "space" for Heading 2</p>`;
         }
     });
 
@@ -356,7 +356,7 @@
         this.writingContent = data.content;
     };
 
-    const placeholderText = "Write, Use \"/\" + Space to format existing text, \"/\" + \"enter\" to insert format";
+    const placeholderText = "Press \"/ + format\" then \"Space\" to format text, ex: write \"/h2\" then press \"space\" for Heading 2";
     const placeholderHtml = `<p style="color:#aaa;">${placeholderText}</p>`;
 
     titleInput.addEventListener('input', saveToStorage);
@@ -1063,7 +1063,8 @@
                   </div>
               `;
               item.onmouseenter = () => { activeIndex = idx; renderMenu(filter); };
-              item.onclick = (e) => {
+              // Use mousedown to prevent focus loss from editor
+              item.onmousedown = (e) => {
                   e.stopPropagation();
                   e.preventDefault();
                   executeCmd(cmd);
@@ -1087,9 +1088,24 @@
 
           const range = sel.getRangeAt(0);
           let textNode = range.startContainer;
-          if (textNode.nodeType !== 3) {
-              // If not text node, try to find one? 
-              // Usually we are typing, so it IS a text node.
+          
+          // Handle case where selection is on the Element (e.g. <div>|</div>)
+          if (textNode.nodeType === 1) {
+              if (textNode.childNodes.length > 0 && range.startOffset > 0) {
+                  // Try to get the text node before the cursor
+                  const child = textNode.childNodes[range.startOffset - 1];
+                  if (child.nodeType === 3) {
+                      textNode = child;
+                  } else if (range.startOffset < textNode.childNodes.length) {
+                      // Or maybe the one after? (Unlikely for end-of-typing)
+                      const next = textNode.childNodes[range.startOffset];
+                      if(next.nodeType === 3) textNode = next; 
+                  }
+              } else if (textNode.childNodes.length > 0) {
+                  // specific case for start
+                  const first = textNode.firstChild;
+                   if (first.nodeType === 3) textNode = first;
+              }
           }
 
           // 1. Remove the slash command text (e.g., "/bold")
@@ -1103,13 +1119,27 @@
              const slashIndex = content.lastIndexOf('/', offset - 1);
              
              if (slashIndex !== -1) {
-                 // Define range for the command text "/cmd"
                  const cmdRange = document.createRange();
                  cmdRange.setStart(textNode, slashIndex);
                  cmdRange.setEnd(textNode, offset);
                  cmdRange.deleteContents();
                  
-                 // Update textNode reference if needed, though deleteContents keeps it valid usually
+                 // Fix for Cursor Jumping:
+                 // If the text node is now empty (or nearly so), the cursor might jump to the previous line.
+                 // We insert a Zero Width Space to hold the line open and the cursor in place.
+                 if (textNode.textContent.length === 0) {
+                     const zws = document.createTextNode('\u200B');
+                     textNode.parentNode.insertBefore(zws, textNode);
+                     textNode.parentNode.removeChild(textNode); // Remove empty old node
+                     textNode = zws; // Update reference
+                     
+                     // Reset selection to this new node
+                     const r = document.createRange();
+                     r.setStart(textNode, 1); // After ZWS
+                     r.collapse(true);
+                     sel.removeAllRanges();
+                     sel.addRange(r);
+                 }
              }
           }
 
@@ -1146,7 +1176,28 @@
           } 
           else {
               // Block Commands (Headings, Lists, etc.)
-              // These usually work on the collapsed cursor inside the block
+              if (cmd.cmd === 'formatBlock' || cmd.cmd === 'insertUnorderedList' || cmd.cmd === 'insertOrderedList') {
+                   // If textNode is effectively empty or we just deleted the content, 
+                   // ensure we are targeting the current block element.
+                   const parent = textNode.parentElement || editor;
+                   const block = parent.closest('div, p, h1, h2, h3, h4, h5, li') || parent;
+                   
+                   if(block && block !== editor) {
+                       // We don't need to select ALL for headings usually, but ensuring focus is inside the block helps.
+                       // Use collapse to Start of block to prevent jumping? 
+                       // actually execCommand works best on a collapsed cursor INSIDE the block.
+                       
+                       // Just ensure selection is *inside* this block.
+                       if (!sel.containsNode(block, true)) {
+                           const r = document.createRange();
+                           r.selectNodeContents(block);
+                           r.collapse(false); // End
+                           sel.removeAllRanges();
+                           sel.addRange(r);
+                       }
+                   }
+              }
+              
               if (cmd.cmd === 'formatBlock') {
                    document.execCommand('formatBlock', false, cmd.val);
               } else {
@@ -1419,7 +1470,7 @@
                  let content = data.content || '';
                  
                  // Append
-                 const cleanContent = content.replace(/<p style="color:#aaa;">Write, Use "\/" \+ Space to format existing text, "\/" \+ "enter" to insert format<\/p>/g, '')
+                 const cleanContent = content.replace(/<p style="color:#aaa;">Press "\/ \+ format" then "Space" to format text, ex: write "\/h2" then press "space" for Heading 2<\/p>/g, '')
                                              .replace(/<p>Press 'space' to ask AI, or just start writing...<\/p>/g, '');
                  content = cleanContent + (cleanContent ? '\n\n' : '') + selText;
                  
