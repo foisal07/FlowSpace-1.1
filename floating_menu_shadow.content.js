@@ -121,10 +121,10 @@
       // Order: Visual Canvas, Saved Notes, Chat Manager, Chat History, Writing Doc, Chat Outline
       wrap.innerHTML =
         btn("visual", "Visual canvas", svgVisual) +
+        btn("writing", "Writing Mode", svgWriting) +
         btn("notes", "Saved notes", svgNote) +
         btn("work-manager", "Chat manager", svgFolder) +
         btn("all-chats", "Chat history", svgChats) +
-        btn("writing", "Writing Mode", svgWriting) +
         btn("outline", "Chat outline", svgBullet);
 
       // Attach everything
@@ -923,7 +923,7 @@
             <div style="font-size:16px; font-weight:600; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; align-items:center; gap:8px;">
                     <span>Export to ${workspaceName}</span>
-                    <button id="cgpt-w-n-header-reconnect" style="font-size:11px; padding:2px 6px; border:1px solid ${isDark ? '#555' : '#ddd'}; background:none; border-radius:4px; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Access new</button>
+                    <button id="cgpt-w-n-header-reconnect" style="font-size:11px; padding:2px 6px; border:1px solid ${isDark ? '#555' : '#ddd'}; background:none; border-radius:4px; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Update access</button>
                 </div>
                 <button id="cgpt-w-n-close" style="background:none; border:none; cursor:pointer;">✕</button>
             </div>
@@ -1953,7 +1953,7 @@
              overlay.style.setProperty('--prompt-max-height', `${promptMaxH}px`);
 
              if (sidebar) {
-                 sidebar.style.top = `${PROMPT_ICON_BOTTOM + GAP}px`;
+                 sidebar.style.top = '72px';
                  sidebar.style.bottom = `${bottomOffset}px`;
                  sidebar.style.height = 'auto';
              }
@@ -1964,8 +1964,8 @@
              // Fallback if no form
              const sidebar = overlay.querySelector('#cgpt-assistant-sidebar');
              if (sidebar) {
-                 sidebar.style.top = '116px';
-                 sidebar.style.bottom = '40px';
+                 sidebar.style.top = '72px';
+                 sidebar.style.bottom = '30px';
                  sidebar.style.height = 'auto';
              }
          }
@@ -2099,6 +2099,22 @@
             gap: 12px;
             align-items: flex-start;
         ">
+            <!-- Styles for Scrollbar -->
+            <style>
+                #cgpt-v-prompt-items::-webkit-scrollbar {
+                    width: 4px;
+                }
+                #cgpt-v-prompt-items::-webkit-scrollbar-track {
+                    background: transparent;
+                }
+                #cgpt-v-prompt-items::-webkit-scrollbar-thumb {
+                    background: ${isDark ? '#555' : '#ccc'};
+                    border-radius: 4px;
+                }
+                #cgpt-v-prompt-items::-webkit-scrollbar-thumb:hover {
+                    background: ${isDark ? '#666' : '#bbb'};
+                }
+            </style>
             <!-- Prompt List Container -->
             <div id="cgpt-v-prompt-list" style="
                 position: relative;
@@ -2144,29 +2160,7 @@
                 </div>
             </div>
 
-            <!-- Graph Icon Box -->
-            <div id="cgpt-v-graph-box" style="
-                width: 32px;
-                height: 32px;
-                min-height: 32px;
-                background: ${isDark ? '#2d2d30' : '#fff'};
-                border: 1px solid ${isDark ? '#444' : '#ddd'};
-                border-radius: 8px;
-                box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                cursor: pointer;
-                color: ${isDark ? '#ececf1' : '#333'};
-            ">
-                 <!-- Graph Icon -->
-                 <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="14" width="7" height="7"></rect>
-                    <rect x="3" y="14" width="7" height="7"></rect>
-                 </svg>
-            </div>
+
         </div>
         
         <div id="cgpt-v-text-menu" style="display:none; position:fixed; z-index:10050; background:${isDark ? '#2d2d30' : '#fff'}; border:1px solid ${isDark ? '#444' : '#ddd'}; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,0.2); padding:4px;">
@@ -2228,8 +2222,9 @@
          </div>
 
           <!-- Assistant Message Sidebar (Floating Left) -->
-          <div id="cgpt-assistant-sidebar" style="position: absolute; top: 60px; left: 20px; width: 30vw; height: calc(100% - 140px); background: ${isDark ? '#2d2d30' : '#fff'}; border: 1px solid ${isDark ? '#444' : '#ddd'}; border-radius: 0px 12px 12px 12px; z-index: 1500; display: none; flex-direction: column; box-shadow: 0 4px 24px rgba(0,0,0,0.2);">
-             <div style="padding: 16px; border-bottom: 1px solid ${isDark ? '#444' : '#eee'}; display: flex; justify-content: space-between; align-items: center; background: inherit;">
+          <div id="cgpt-assistant-sidebar" style="position: absolute; top: 72px; left: 20px; width: 30vw; height: calc(100% - 152px); background: ${isDark ? '#2d2d30' : '#fff'}; border: 1px solid ${isDark ? '#444' : '#ddd'}; border-radius: 0px 24px 24px 24px; z-index: 1500; display: none; flex-direction: column; box-shadow: 0 4px 24px rgba(0,0,0,0.2);">
+             <div style="padding: 16px; 
+             border-radius: 0px 24px 0px 0px;border-bottom: 1px solid ${isDark ? '#444' : '#eee'}; display: flex; justify-content: space-between; align-items: center; background: inherit;">
                 <span id="cgpt-sidebar-title" style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90%;">Assistant Message</span>
                 <div style="display:flex; align-items:center; gap:2px; margin-left: auto;">
                     <button id="cgpt-assistant-sidebar-edit" title="Edit Message" style="background:none; border:none; cursor:pointer; color:inherit; padding: 4px;">
@@ -2284,6 +2279,21 @@
                 }
                 #cgpt-assistant-sidebar-content a { color: #10a37f; text-decoration: underline; }
                 #cgpt-assistant-sidebar-content img { max-width: 100%; height: auto; border-radius: 4px; margin: 8px 0; }
+                
+                /* Custom Scrollbar */
+                #cgpt-assistant-sidebar-content::-webkit-scrollbar {
+                    width: 4px;
+                }
+                #cgpt-assistant-sidebar-content::-webkit-scrollbar-track {
+                    background: transparent;
+                }
+                #cgpt-assistant-sidebar-content::-webkit-scrollbar-thumb {
+                    background: ${isDark ? '#555' : '#ccc'};
+                    border-radius: 4px;
+                }
+                #cgpt-assistant-sidebar-content::-webkit-scrollbar-thumb:hover {
+                    background: ${isDark ? '#666' : '#bbb'};
+                }
             </style>
             <div id="cgpt-assistant-sidebar-content" style="flex: 1; overflow-y: auto; padding: 20px; font-size: 14px; line-height: 1.6;"></div>
         </div>
@@ -2706,7 +2716,7 @@
             <div style="font-size:16px; font-weight:600; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; align-items:center; gap:8px;">
                     <span>Export to ${workspaceName || 'Notion'}</span>
-                    <button id="cgpt-notion-header-reconnect" style="font-size:11px; padding:2px 6px; border:1px solid ${isDark ? '#555' : '#ddd'}; background:none; border-radius:4px; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Access new</button>
+                    <button id="cgpt-notion-header-reconnect" style="font-size:11px; padding:2px 6px; border:1px solid ${isDark ? '#555' : '#ddd'}; background:none; border-radius:4px; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Update access</button>
                 </div>
                 <button id="cgpt-notion-close" style="background:none; border:none; cursor:pointer; color:inherit;">✕</button>
             </div>
@@ -3199,172 +3209,6 @@
        } else {
            console.error('[NavGPT] Text button not found!');
        }
-
-        // Graph Button Listener
-        const graphBtn = overlay.querySelector('#cgpt-v-graph-box');
-        let isGraphViewOpen = false;
-        
-        const toggleGraphView = () => {
-             // If open -> close
-             const existingGraphCards = content.querySelectorAll('.cgpt-graph-card');
-             if (isGraphViewOpen) {
-                 existingGraphCards.forEach(el => el.remove());
-                 isGraphViewOpen = false;
-                 // Reset styles
-                 if(graphBtn) {
-                     graphBtn.style.background = isDark ? '#2d2d30' : '#fff';
-                     graphBtn.style.color = isDark ? '#ececf1' : '#333';
-                 }
-                 return;
-             }
-             
-             // Open
-             isGraphViewOpen = true;
-             
-             // Highlight Button
-             if(graphBtn) {
-                 graphBtn.style.background = isDark ? '#3e3f42' : '#e0e0e0';
-                 graphBtn.style.color = '#3b82f6';
-             }
-             
-             // Retrieve Data from currentCards (populated by renderConversation)
-             // We only want user cards as anchors, and match with assistant data
-             // Sort by y position / index to keep chronological order?
-             // Actually currentCards is usually appended in order of DOM.
-             
-             const dataCards = currentCards.filter(c => c.element.classList.contains('user'));
-             
-             // Layout Config
-             const START_X = 100;
-             const START_Y = 100;
-             const CARD_WIDTH = 400;
-             const GAP = 40;
-             
-             dataCards.forEach((item, index) => {
-                 const userText = item.element.innerText;
-                 
-                 // Assistant Text
-                 let assistantHTML = '';
-                 if (item.assistantData && item.assistantData.html) {
-                     assistantHTML = item.assistantData.html;
-                 }
-                 
-                 // Create Card Element
-                 const card = document.createElement('div');
-                 card.className = 'cgpt-graph-card';
-                 card.style.cssText = `
-                    position: absolute;
-                    left: ${START_X + (index * (CARD_WIDTH + GAP))}px;
-                    top: ${START_Y}px;
-                    width: ${CARD_WIDTH}px;
-                    background: #202123;
-                    border: 1px solid #444;
-                    border-radius: 12px;
-                    padding: 16px;
-                    display: flex;
-                    flex-direction: column;
-                    gap: 12px;
-                    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
-                    z-index: 10;
-                    color: #ececf1;
-                    font-family: Söhne, sans-serif;
-                 `;
-                 
-                 // Header
-                 const header = document.createElement('div');
-                 header.style.cssText = `display:flex; justify-content:space-between; align-items:center; color:#8e8ea0; font-size:12px; font-weight:600; margin-bottom:4px;`;
-                 header.innerHTML = `<span>Prompt</span> <span>...</span>`;
-                 card.appendChild(header);
-                 
-                 // Prompt Content
-                 const promptBody = document.createElement('div');
-                 promptBody.style.cssText = `
-                    font-size: 14px;
-                    line-height: 1.5;
-                    color: #fff;
-                    display: -webkit-box;
-                    -webkit-line-clamp: 6; 
-                    -webkit-box-orient: vertical;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                 `;
-                 // Create temp element to strip HTML from user prompt just in case, though usually text
-                 promptBody.innerText = userText; 
-                 card.appendChild(promptBody);
-                 
-                 // Divider + Icon
-                 const dividerHelper = document.createElement('div');
-                 dividerHelper.style.cssText = `display:flex; align-items:center; gap:8px; margin: 4px 0;`;
-                 dividerHelper.innerHTML = `
-                    <div style="width:12px; height:12px; border-radius:50%; border:2px solid #a96cf8; display:flex; align-items:center; justify-content:center;">
-                        <div style="width:4px; height:4px; background:#a96cf8; border-radius:50%;"></div>
-                    </div>
-                    <div style="height:1px; background:#444; flex:1;"></div>
-                 `;
-                 card.appendChild(dividerHelper);
-                 
-                 // Assistant Content
-                 const assistantBody = document.createElement('div');
-                 assistantBody.className = 'cgpt-graph-content markdown'; // Add markdown class for potential global style inheritance
-                 assistantBody.style.cssText = `
-                    font-size: 14px;
-                    line-height: 1.7;
-                    color: #d1d5db;
-                    max-height: 400px;
-                    overflow-y: auto;
-                    overflow-x: hidden;
-                    padding-right: 8px; /* Space for scrollbar */
-                    white-space: normal;
-                 `;
-                 
-                 // Prevent canvas zoom/pan when scrolling content
-                 assistantBody.addEventListener('wheel', (e) => {
-                     e.stopPropagation();
-                 }, { passive: false });
-                 
-                 // Render full HTML
-                 if (assistantHTML) {
-                     assistantBody.innerHTML = assistantHTML;
-                 } else {
-                     assistantBody.style.color = '#666';
-                     assistantBody.style.fontStyle = 'italic';
-                     assistantBody.innerText = 'No response...';
-                 }
-                 
-                 // Add scrollbar styling (webkit)
-                 const scrollStyle = document.createElement('style');
-                 scrollStyle.innerHTML = `
-                    .cgpt-graph-content::-webkit-scrollbar { width: 8px; }
-                    .cgpt-graph-content::-webkit-scrollbar-track { background: transparent; }
-                    .cgpt-graph-content::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
-                    .cgpt-graph-content::-webkit-scrollbar-thumb:hover { background: #555; }
-                    .cgpt-graph-content p { margin-bottom: 12px; }
-                    .cgpt-graph-content pre { background: #111; padding: 12px; border-radius: 6px; overflow-x: auto; margin-bottom: 12px; font-size: 13px; }
-                    .cgpt-graph-content code { background: #333; padding: 2px 4px; border-radius: 4px; font-family: monospace; font-size: 13px; }
-                    .cgpt-graph-content ul, .cgpt-graph-content ol { padding-left: 20px; margin-bottom: 12px; }
-                 `;
-                 if(!content.querySelector('#cgpt-graph-style')) {
-                    scrollStyle.id = 'cgpt-graph-style';
-                    content.appendChild(scrollStyle);
-                 }
-
-                 card.appendChild(assistantBody);
-                 
-                 content.appendChild(card);
-             });
-             
-             // Auto-pan to start?
-             // state.panX = 100; state.scale = 1; saveState();
-        };
-
-        if (graphBtn) {
-            graphBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                toggleGraphView();
-            });
-        }
-
 
 
        
@@ -3870,6 +3714,7 @@ _Italic text_ with _underscores_`;
       let sections = [];
 
       let editedCards = {}; // Map<messageId, content> 
+      let msgTimestamps = {}; // Map<messageId, timestamp> 
 
       let activeAssistantId = null; 
       let lastMessageCount = 0;
@@ -4274,7 +4119,8 @@ _Italic text_ with _underscores_`;
              manualCards,
              sections,
              manualConnections,
-             editedCards
+             editedCards,
+             msgTimestamps
          };
          chrome.storage.local.set({ [`cgpt-visual-${cid}`]: data });
       };
@@ -4286,8 +4132,9 @@ _Italic text_ with _underscores_`;
          manualCards = [];
          manualConnections = [];
          sections = [];
-         editedCards = {};
-         hasAutoOpenedLatest = false;
+          editedCards = {};
+          msgTimestamps = {};
+          hasAutoOpenedLatest = false;
          shouldAutoOpenLatest = false;
          
          chrome.storage.local.get([`cgpt-visual-${cid}`], (res) => {
@@ -4296,7 +4143,8 @@ _Italic text_ with _underscores_`;
                  if (data.manualCards) manualCards = data.manualCards;
                  if (data.manualConnections) manualConnections = data.manualConnections;
                  if (data.sections) sections = data.sections;
-                 if (data.editedCards) editedCards = data.editedCards;
+                  if (data.editedCards) editedCards = data.editedCards;
+                  if (data.msgTimestamps) msgTimestamps = data.msgTimestamps;
              }
              if (cb) cb();
          });
@@ -4337,6 +4185,7 @@ _Italic text_ with _underscores_`;
           
           let cards = [];
           let lastUserCardItem = null;
+          let stateChanged = false;
 
           messages.forEach((msgNode, index) => {
               const role = msgNode.getAttribute('data-message-author-role');
@@ -4393,6 +4242,13 @@ _Italic text_ with _underscores_`;
                   
                   // Update Content (only text for user)
                   // Update Content (only text for user)
+                  
+                  // Capture Timestamp
+                  if (!msgTimestamps[msgId]) {
+                      msgTimestamps[msgId] = Date.now();
+                      stateChanged = true;
+                  }
+
                   let body = card.querySelector('.cgpt-v-body');
                   if (!body) {
                        body = document.createElement('div');
@@ -4408,7 +4264,9 @@ _Italic text_ with _underscores_`;
                       element: card, 
                       collapsed: false,
                       msgId: msgId,
-                      assistantData: null 
+                      msgId: msgId,
+                      assistantData: null,
+                      timestamp: msgTimestamps[msgId]
                   };
                   cards.push(cardItem);
                   lastUserCardItem = cardItem;
@@ -4484,6 +4342,7 @@ _Italic text_ with _underscores_`;
           });
 
           currentCards = cards; 
+          if (stateChanged) saveState(); 
           
           // Render Layouts
           // We can skip autoLayout/drawConnections for chat cards since they are hidden
@@ -4505,7 +4364,7 @@ _Italic text_ with _underscores_`;
 
       const renderPromptList = (cards) => {
           promptListItems.innerHTML = '';
-          const userCards = cards.filter(c => c.element.classList.contains('user'));
+          const userCards = cards.filter(c => c.element.classList.contains('user')).reverse();
           
           userCards.forEach((item, idx) => {
               const card = item.element;
@@ -4528,7 +4387,20 @@ _Italic text_ with _underscores_`;
                   overflow-y: auto;
                   margin-bottom: 4px;
               `;
-              btn.innerText = text || 'Empty Prompt';
+              // Content
+              btn.innerHTML = '';
+              const txtDiv = document.createElement('div');
+              txtDiv.innerText = text || 'Empty Prompt';
+              txtDiv.style.marginBottom = '0px';
+              btn.appendChild(txtDiv);
+
+              if (item.timestamp) {
+                  const dateDiv = document.createElement('div');
+                  const d = new Date(item.timestamp);
+                  dateDiv.innerText = d.toLocaleString(undefined, {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+                  dateDiv.style.cssText = `font-size: 10px; color: ${isDark ? '#999' : '#888'}; text-align: right; margin-top: 6px; border-top: 1px solid ${isDark ? '#555' : '#e5e5e5'}; padding-top: 4px;`;
+                  btn.appendChild(dateDiv);
+              }
         
               // Tooltip: Show Assistant Excerpt if available
               let tooltipText = '';
@@ -4619,7 +4491,7 @@ _Italic text_ with _underscores_`;
                btn.addEventListener('click', openSidebarForThis);
                
                // Auto-open latest if prompted
-               if (idx === userCards.length - 1) {
+               if (idx === 0) {
                    // Logic for ON LOAD auto-open
                    if (!hasAutoOpenedLatest) {
                       hasAutoOpenedLatest = true;
