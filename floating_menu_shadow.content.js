@@ -22,6 +22,8 @@
       this.applyTheme(this.detectDarkMode());
       this.checkInitialState();
       this.setupTextSelectionMenu();
+      // Initialize Notion dialogs for saved notes export
+      this.initializeNotionDialogs();
     }
 
     // ---------- Shadow host & UI ----------
@@ -175,6 +177,43 @@
         this.markActive("outline");
       });
     }
+
+  initializeNotionDialogs() {
+    // Make Notion dialog functions available globally for saved notes export
+    // These will be properly defined when toggleWritingMode is called
+    // But we ensure they're callable even before that
+    if (!window.showWritingNotionConnectDialog) {
+      // Trigger writing mode initialization silently to define the functions
+      const isDark = document.documentElement.classList.contains('dark') || 
+                     document.body.classList.contains('dark-mode');
+      
+      // Define minimal versions that will trigger full initialization
+      window.showWritingNotionConnectDialog = () => {
+        // Ensure writing mode is initialized
+        if (!this.isWritingMode) {
+          this.toggleWritingMode();
+          this.toggleWritingMode(); // Toggle back off
+        }
+        // Now call the real function
+        if (window.showWritingNotionConnectDialog) {
+          window.showWritingNotionConnectDialog();
+        }
+      };
+      
+      window.showWritingNotionPageSelectDialog = (token, workspace) => {
+        // Ensure writing mode is initialized  
+        if (!this.isWritingMode) {
+          this.toggleWritingMode();
+          this.toggleWritingMode(); // Toggle back off
+        }
+        // Now call the real function
+        if (window.showWritingNotionPageSelectDialog) {
+          window.showWritingNotionPageSelectDialog(token, workspace);
+        }
+      };
+    }
+  }
+
   toggleWritingMode() {
     this.isWritingMode = !this.isWritingMode;
     
@@ -886,7 +925,7 @@
 
     const showWritingNotionConnectDialog = () => {
         const dialog = document.createElement('div');
-        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:20002; width:320px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; text-align:center;`;
+        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:25010; width:320px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; text-align:center;`;
         dialog.innerHTML = `
             <div style="font-size:18px; font-weight:600; margin-bottom:12px;">Notion</div>
             <p style="font-size:14px; color:${isDark ? '#aaa' : '#666'}; margin-bottom:24px;">Connect your Notion workspace.</p>
@@ -918,7 +957,7 @@
 
     const showWritingNotionPageSelectDialog = (token, workspaceName) => {
         const dialog = document.createElement('div');
-        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:20002; width:400px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; display:flex; flex-direction:column; max-height:80vh;`;
+        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:25010; width:400px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; display:flex; flex-direction:column; max-height:80vh;`;
         dialog.innerHTML = `
             <div style="font-size:16px; font-weight:600; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; align-items:center; gap:8px;">
@@ -1041,7 +1080,7 @@
              if (!selectedPageId) return;
              btnExport.innerHTML = 'Exporting...';
              try {
-                 const blocks = buildWritingNotionBlocks();
+                 const blocks = window.buildWritingNotionBlocks();
                  await WritingNotionAPI.appendBlocks(token, selectedPageId, blocks);
                  showToast('Exported successfully!');
                  dialog.remove();
@@ -1056,7 +1095,7 @@
              if (!selectedPageId) return;
              btnCreateNew.innerHTML = 'Creating...';
              try {
-                 const blocks = buildWritingNotionBlocks();
+                 const blocks = window.buildWritingNotionBlocks();
                  await WritingNotionAPI.createPage(token, selectedPageId, selectedPageType, this.writingTitle || 'Untitled', blocks);
                  showToast('Page created successfully!');
                  dialog.remove();
@@ -1066,6 +1105,11 @@
              }
         };
     };
+    
+    // Make Notion dialogs and block builder globally accessible for saved notes export
+    window.showWritingNotionConnectDialog = showWritingNotionConnectDialog;
+    window.showWritingNotionPageSelectDialog = showWritingNotionPageSelectDialog;
+    window.buildWritingNotionBlocks = buildWritingNotionBlocks;
     
     // Initialize Slash Menu
     this.setupSlashMenu(editor);
@@ -6638,15 +6682,36 @@ _Italic text_ with _underscores_`;
         display: grid; grid-template-columns: 1fr minmax(auto, 700px) 1fr; align-items: center; gap: 16px;
       `;
       header.innerHTML = `
-        <div style="display:flex; align-items:center; min-width: 0;">
-           <h2 style="margin:0; font-size:18px; font-weight:600; white-space:nowrap; color: var(--navgpt-fg);">Saved Notes</h2>
+        <div style="display:flex; align-items:center; gap:16px; min-width: 0;">
+           <h2 style="margin:0; font-size:18px; font-weight:600; white-space:nowrap; color: var(--navgpt-text-primary);">Saved Notes</h2>
+           <button class="cgpt-select-all-btn" style="
+              padding:7px 14px; 
+              background:transparent; 
+              border:1px solid var(--navgpt-border); 
+              border-radius:8px; 
+              cursor:pointer; 
+              font-size:13px; 
+              color:var(--navgpt-text-secondary); 
+              font-weight:500; 
+              transition:all 0.15s ease; 
+              white-space:nowrap;
+              display:flex;
+              align-items:center;
+              gap:6px;
+              line-height:1;
+           ">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:15px; height:15px; flex-shrink:0;">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+              <span style="margin-top:1px;">Select All</span>
+           </button>
         </div>
         <div class="cgpt-notes-search">
            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
            <input type="text" placeholder="Search">
         </div>
         <div style="display:flex; justify-content:flex-end;">
-            <button class="close-btn" style="background:none; border:none; cursor:pointer; font-size:24px; color:inherit; padding:0 8px;">&times;</button>
+            <button class="close-btn" style="background:none; border:none; cursor:pointer; font-size:24px; color:var(--navgpt-text-primary); padding:0 8px;">&times;</button>
         </div>
       `;
 
@@ -6658,6 +6723,58 @@ _Italic text_ with _underscores_`;
         debounceTimer = setTimeout(() => {
           this.loadNotesIntoOverlay(overlay, this.currentLabelFilter, e.target.value);
         }, 50);
+      });
+
+      // Select All Button Listener
+      const selectAllBtn = header.querySelector('.cgpt-select-all-btn');
+      selectAllBtn.addEventListener('click', () => {
+        chrome.storage.local.get(['saved_notes'], (result) => {
+          let notes = result.saved_notes || [];
+          
+          // Filter notes by current label/search
+          if (this.currentLabelFilter) {
+            notes = notes.filter(n => n.labels && n.labels.includes(this.currentLabelFilter));
+          }
+          if (this.currentSearchQuery) {
+            const q = this.currentSearchQuery.toLowerCase();
+            notes = notes.filter(n => n.text && n.text.toLowerCase().includes(q));
+          }
+          
+          // Get all indices of filtered notes from the original array
+          const allNotes = result.saved_notes || [];
+          const allIndices = new Set();
+          notes.forEach(note => {
+            const idx = allNotes.indexOf(note);
+            if (idx !== -1) allIndices.add(idx);
+          });
+          
+          // Toggle: if all are selected, deselect all; otherwise select all
+          const allSelected = allIndices.size > 0 && Array.from(allIndices).every(idx => this.selectedIndices.has(idx));
+          
+          if (allSelected) {
+            // Deselect all
+            allIndices.forEach(idx => this.selectedIndices.delete(idx));
+            selectAllBtn.innerHTML = `
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:15px; height:15px; flex-shrink:0;">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+              <span style="margin-top:1px;">Select All</span>
+            `;
+          } else {
+            // Select all
+            allIndices.forEach(idx => this.selectedIndices.add(idx));
+            selectAllBtn.innerHTML = `
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:15px; height:15px; flex-shrink:0;">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <polyline points="9 11 12 14 22 4"></polyline>
+              </svg>
+              <span style="margin-top:1px;">Deselect All</span>
+            `;
+          }
+          
+          // Reload to show selection
+          this.loadNotesIntoOverlay(overlay, this.currentLabelFilter, this.currentSearchQuery);
+        });
       });
 
       // List Container
@@ -7036,6 +7153,12 @@ _Italic text_ with _underscores_`;
           .cgpt-sidebar-action-btn svg { width: 14px; height: 14px; margin: 0; min-width: 14px; }
           .dark .cgpt-sidebar-action-btn:hover, .dark-mode .cgpt-sidebar-action-btn:hover { background: rgba(255,255,255,0.1); }
           
+          .cgpt-select-all-btn:hover { 
+            background: rgba(0,0,0,0.04) !important; 
+            border-color: rgba(0,0,0,0.2) !important; 
+            color: var(--navgpt-text-primary) !important;
+          }
+          
           @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
           /* Label Popup & Chips */
@@ -7080,6 +7203,12 @@ _Italic text_ with _underscores_`;
             
             .cgpt-notes-search input { background: rgba(255,255,255,0.1); }
             .cgpt-notes-search input:focus { background: rgba(255,255,255,0.15); box-shadow: none; }
+            
+            .dark .cgpt-select-all-btn:hover, .dark-mode .cgpt-select-all-btn:hover { 
+              background: rgba(255,255,255,0.06) !important; 
+              border-color: rgba(255,255,255,0.25) !important;
+              color: var(--navgpt-text-primary) !important;
+            }
 
             /* Border overrides */
             .cgpt-notes-sidebar { border-right-color: #444 !important; }
@@ -7775,8 +7904,106 @@ _Italic text_ with _underscores_`;
         if (currentChatNotes.length > 0) {
           const currentTitle = document.createElement('h3');
           currentTitle.className = 'cgpt-notes-section-title';
-          currentTitle.textContent = 'Current Chat';
+          currentTitle.style.cssText = 'display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none;';
+          
+          // Create custom circular checkbox (matching note card style)
+          const checkbox = document.createElement('div');
+          checkbox.className = 'cgpt-section-checkbox';
+          const isDark = document.documentElement.classList.contains('dark') || document.documentElement.classList.contains('dark-mode');
+          checkbox.style.cssText = `
+            width: 20px; 
+            height: 20px; 
+            border-radius: 50%;
+            border: 2px solid ${isDark ? '#666' : '#ccc'}; 
+            background: ${isDark ? 'rgba(45, 45, 48, 0.9)' : 'rgba(255,255,255,0.9)'};
+            cursor: pointer;
+            display: flex; 
+            align-items: center; 
+            justify-content: center;
+            transition: background 0.2s, border-color 0.2s;
+            flex-shrink: 0;
+          `;
+          
+          // Checkmark SVG (hidden by default)
+          checkbox.innerHTML = `
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" style="width:14px; height:14px; color:#fff; display:none; stroke-width:3;">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          `;
+          
+          const label = document.createElement('span');
+          label.textContent = 'Current Chat';
+          label.style.cursor = 'pointer';
+          
+          currentTitle.appendChild(checkbox);
+          currentTitle.appendChild(label);
           container.appendChild(currentTitle);
+
+          // Get indices of current chat notes
+          const getCurrentChatIndices = () => {
+            const allNotes = result.saved_notes || [];
+            const indices = new Set();
+            currentChatNotes.forEach(note => {
+              const idx = allNotes.indexOf(note);
+              if (idx !== -1) indices.add(idx);
+            });
+            return indices;
+          };
+
+          // Update checkbox state based on selection
+          const updateCheckboxState = () => {
+            const currentIndices = getCurrentChatIndices();
+            const allSelected = currentIndices.size > 0 && Array.from(currentIndices).every(idx => this.selectedIndices.has(idx));
+            const someSelected = Array.from(currentIndices).some(idx => this.selectedIndices.has(idx));
+            
+            const svg = checkbox.querySelector('svg');
+            if (allSelected) {
+              // Fully selected
+              checkbox.style.background = 'var(--navgpt-primary, #10a37f)';
+              checkbox.style.borderColor = 'var(--navgpt-primary, #10a37f)';
+              svg.style.display = 'block';
+            } else if (someSelected) {
+              // Partially selected (indeterminate)
+              checkbox.style.background = 'var(--navgpt-primary, #10a37f)';
+              checkbox.style.borderColor = 'var(--navgpt-primary, #10a37f)';
+              checkbox.style.opacity = '0.5';
+              svg.style.display = 'block';
+            } else {
+              // Not selected
+              checkbox.style.background = isDark ? 'rgba(45, 45, 48, 0.9)' : 'rgba(255,255,255,0.9)';
+              checkbox.style.borderColor = isDark ? '#666' : '#ccc';
+              checkbox.style.opacity = '1';
+              svg.style.display = 'none';
+            }
+          };
+
+          // Checkbox click handler
+          const toggleCurrentChat = (e) => {
+            e.stopPropagation();
+            const currentIndices = getCurrentChatIndices();
+            const allSelected = Array.from(currentIndices).every(idx => this.selectedIndices.has(idx));
+            
+            if (allSelected) {
+              // Deselect all current chat notes
+              currentIndices.forEach(idx => this.selectedIndices.delete(idx));
+            } else {
+              // Select all current chat notes
+              currentIndices.forEach(idx => this.selectedIndices.add(idx));
+            }
+            
+            updateCheckboxState();
+            this.loadNotesIntoOverlay(overlay, this.currentLabelFilter, this.currentSearchQuery);
+          };
+
+          checkbox.addEventListener('click', toggleCurrentChat);
+          currentTitle.addEventListener('click', (e) => {
+            if (e.target !== checkbox && !checkbox.contains(e.target)) {
+              toggleCurrentChat(e);
+            }
+          });
+
+          // Initial state
+          updateCheckboxState();
 
           const currentGrid = document.createElement('div');
           currentGrid.className = 'cgpt-notes-grid';
@@ -7815,6 +8042,10 @@ _Italic text_ with _underscores_`;
           const exportMenu = document.createElement('div');
           exportMenu.className = 'cgpt-export-menu';
           exportMenu.innerHTML = `
+            <div class="cgpt-export-item" data-type="notion">
+              <span class="icon" style="font-weight:700; font-size:14px; width:24px; text-align:center;">N</span>
+              Notion
+            </div>
             <div class="cgpt-export-item" data-type="gdocs">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
               Google Docs
@@ -7875,7 +8106,246 @@ _Italic text_ with _underscores_`;
                   return txt;
                 };
 
-                if (type === 'gdocs') {
+                if (type === 'notion') {
+                    // Build Notion blocks for saved notes
+                    const buildSavedNotesBlocks = () => {
+                       const blocks = [];
+                       const title = "Saved Notes Export";
+                       blocks.push({
+                         object: 'block', type: 'heading_2', 
+                         heading_2: { rich_text: [{ type: 'text', text: { content: title } }] }
+                       });
+
+                       selectedNotes.forEach(n => {
+                            blocks.push({
+                                object: 'block', type: 'callout',
+                                callout: {
+                                    icon: { type: 'emoji', emoji: '📝' },
+                                    rich_text: [{ type: 'text', text: { content: n.text || 'Empty Note' } }]
+                                }
+                            });
+                            const meta = `From: ${n.chatName || 'Unknown'} | ${new Date(n.timestamp).toLocaleString()}`;
+                            blocks.push({
+                                object: 'block', type: 'paragraph',
+                                paragraph: {
+                                    rich_text: [{ type: 'text', text: { content: meta }, annotations: { color: 'gray' } }]
+                                }
+                            });
+                            if(n.comments && n.comments.length > 0) {
+                                 blocks.push({
+                                    object: 'block', type: 'heading_3',
+                                    heading_3: { rich_text: [{ type: 'text', text: { content: 'Comments' } }] }
+                                 });
+                                 n.comments.forEach(c => {
+                                     blocks.push({
+                                         object: 'block', type: 'bulleted_list_item',
+                                         bulleted_list_item: { rich_text: [{ type: 'text', text: { content: c } }] }
+                                     });
+                                 });
+                            }
+                            blocks.push({ object: 'block', type: 'divider', divider: {} });
+                       });
+                       return blocks;
+                    };
+
+                    // Separate Notion dialog for saved notes (reuses UI, different logic)
+                    const showSavedNotesNotionDialog = (token, workspaceName) => {
+                        const isDark = document.documentElement.classList.contains('dark');
+                        const dialog = document.createElement('div');
+                        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:25010; width:400px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; display:flex; flex-direction:column; max-height:80vh; color:${isDark ? '#eee' : '#333'};`;
+                        dialog.innerHTML = `
+                            <div style="font-size:16px; font-weight:600; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center;">
+                                <div style="display:flex; align-items:center; gap:8px;">
+                                    <span>Export to ${workspaceName || 'Notion'}</span>
+                                    <button id="cgpt-sn-reconnect" style="font-size:11px; padding:2px 6px; border:1px solid ${isDark ? '#555' : '#ddd'}; background:none; border-radius:4px; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Update access</button>
+                                </div>
+                                <button id="cgpt-sn-close" style="background:none; border:none; cursor:pointer; color:inherit; font-size:20px;">&times;</button>
+                            </div>
+                            <input type="text" id="cgpt-sn-search" placeholder="Search pages..." style="padding:10px; border-radius:6px; border:1px solid ${isDark ? '#444' : '#ddd'}; background:${isDark ? '#3a3a3a' : '#f5f5f5'}; color:inherit; margin-bottom:12px; outline:none;">
+                            <div id="cgpt-sn-list" style="flex:1; overflow-y:auto; min-height:200px; display:flex; flex-direction:column; gap:4px; margin-bottom:16px;">
+                                <div style="padding:20px; text-align:center; color:#888;">Type to search...</div>
+                            </div>
+                            <div style="display:flex; justify-content:flex-end; gap:10px;">
+                                <button id="cgpt-sn-export" disabled style="padding:8px 16px; background:#eee; color:#888; border:none; border-radius:6px; font-weight:500; cursor:not-allowed; opacity:0.5;">Export</button>
+                            </div>
+                        `;
+                        document.body.appendChild(dialog);
+                        
+                        const list = dialog.querySelector('#cgpt-sn-list');
+                        const searchInput = dialog.querySelector('#cgpt-sn-search');
+                        const btnExport = dialog.querySelector('#cgpt-sn-export');
+                        const btnReconnect = dialog.querySelector('#cgpt-sn-reconnect');
+                        
+                        dialog.querySelector('#cgpt-sn-close').onclick = () => dialog.remove();
+                        
+                        // Reconnect handler
+                        btnReconnect.onclick = () => {
+                            chrome.storage.local.remove(['navgpt_notion_token', 'navgpt_notion_workspace'], () => {
+                                dialog.remove();
+                                showSavedNotesNotionConnect();
+                            });
+                        };
+                        
+                        let selectedPageId = null;
+                        let pages = [];
+                        
+                        const loadPages = (query = '') => {
+                            list.innerHTML = '<div style="padding:20px; text-align:center;">Searching...</div>';
+                            
+                            chrome.runtime.sendMessage({ action: 'notion_search', token, query }, (res) => {
+                                if (res && res.success && res.data && res.data.results) {
+                                    pages = res.data.results;
+                                    renderList();
+                                } else {
+                                    list.innerHTML = '<div style="padding:20px; text-align:center; color:red;">Error searching</div>';
+                                }
+                            });
+                        };
+                        
+                        const renderList = () => {
+                            list.innerHTML = '';
+                            if (pages.length === 0) {
+                                list.innerHTML = `
+                                    <div style="padding:24px; text-align:center; color:${isDark ? '#aaa' : '#666'}; font-size:13px; line-height:1.6;">
+                                        <div style="font-weight:600; margin-bottom:8px;">No pages found</div>
+                                        <div style="margin-bottom:16px;">
+                                            Make sure you have granted access to the specific pages you want to export to.
+                                            <br>Go to the page in Notion > <b>...</b> > <b>Connections</b> > Add <b>FlowSpace</b>.
+                                        </div>
+                                        <button id="cgpt-sn-reconnect2" style="padding:8px 12px; background:${isDark ? '#444' : '#eee'}; border:none; border-radius:6px; cursor:pointer; color:inherit; font-size:12px;">
+                                            Reconnect & Update Access
+                                        </button>
+                                    </div>
+                                `;
+                                const reconnectBtn2 = list.querySelector('#cgpt-sn-reconnect2');
+                                if(reconnectBtn2) {
+                                    reconnectBtn2.onclick = () => {
+                                        chrome.storage.local.remove(['navgpt_notion_token', 'navgpt_notion_workspace'], () => {
+                                            dialog.remove();
+                                            showSavedNotesNotionConnect();
+                                        });
+                                    };
+                                }
+                                return;
+                            }
+                            
+                            pages.forEach(p => {
+                                const title = (p.properties?.title?.title?.[0]?.plain_text) || (p.properties?.Name?.title?.[0]?.plain_text) || 'Untitled';
+                                const icon = p.icon?.emoji || (p.object === 'database' ? '🗄️' : '📄');
+                                const item = document.createElement('div');
+                                item.style.cssText = `padding:10px; border-radius:6px; cursor:pointer; display:flex; align-items:center; gap:10px; font-size:13px; border:1px solid transparent;`;
+                                item.innerHTML = `<span>${icon}</span> <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${title}</span>`;
+                                item.onclick = () => {
+                                    selectedPageId = p.id;
+                                    Array.from(list.children).forEach(c => c.style.background = 'none');
+                                    item.style.background = isDark ? '#3b82f6' : '#bfdbfe';
+                                    btnExport.disabled = false;
+                                    btnExport.style.opacity = '1';
+                                    btnExport.style.background = isDark ? '#444' : '#000';
+                                    btnExport.style.color = '#fff';
+                                    btnExport.style.cursor = 'pointer';
+                                };
+                                list.appendChild(item);
+                            });
+                        };
+                        
+                        // Load pages on dialog open
+                        loadPages();
+                        
+                        let timer;
+                        searchInput.oninput = (e) => {
+                            clearTimeout(timer);
+                            timer = setTimeout(() => loadPages(e.target.value), 500);
+                        };
+                        
+                        // Export handler - SAVED NOTES SPECIFIC
+                        btnExport.onclick = () => {
+                            if (!selectedPageId) return;
+                            btnExport.innerHTML = 'Exporting...';
+                            const blocks = buildSavedNotesBlocks();
+                            
+                            chrome.runtime.sendMessage({ action: 'notion_append', token, blockId: selectedPageId, children: blocks }, (res) => {
+                                if (res && res.success) {
+                                    dialog.remove();
+                                    
+                                    // Show toast notification
+                                    const toast = document.createElement('div');
+                                    toast.style.cssText = `
+                                        position: fixed; top: 30px; left: 50%; transform: translateX(-50%);
+                                        background: #333; color: white; padding: 12px 24px; border-radius: 8px;
+                                        font-size: 14px; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                                        z-index: 2147483647; opacity: 0; transition: opacity 0.3s ease;
+                                        font-family: -apple-system, sans-serif;
+                                    `;
+                                    toast.textContent = 'Exported successfully!';
+                                    document.body.appendChild(toast);
+                                    requestAnimationFrame(() => {
+                                        toast.style.opacity = '1';
+                                        setTimeout(() => {
+                                            toast.style.opacity = '0';
+                                            setTimeout(() => toast.remove(), 300);
+                                        }, 3000);
+                                    });
+                                    
+                                    // Clear selection
+                                    this.selectedIndices.clear();
+                                    
+                                    // Hide FAB
+                                    const fab = overlay.querySelector('.cgpt-notes-fab');
+                                    if (fab) fab.classList.remove('visible');
+                                    
+                                    // Reload notes to update UI
+                                    this.loadNotesIntoOverlay(overlay, this.currentLabelFilter, this.currentSearchQuery);
+                                } else {
+                                    btnExport.innerHTML = 'Export';
+                                    alert('Export failed: ' + (res ? res.error : 'Unknown'));
+                                }
+                            });
+                        };
+                    };
+
+                    const showSavedNotesNotionConnect = () => {
+                        const isDark = document.documentElement.classList.contains('dark');
+                        const dialog = document.createElement('div');
+                        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:25010; width:320px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; text-align:center;`;
+                        dialog.innerHTML = `
+                            <div style="font-size:18px; font-weight:600; margin-bottom:12px;">Notion</div>
+                            <p style="font-size:14px; color:${isDark ? '#aaa' : '#666'}; margin-bottom:24px;">Connect your Notion workspace.</p>
+                            <button id="cgpt-sn-auth" style="width:100%; padding:10px; background:#000; color:#fff; border:none; border-radius:6px; font-weight:600; cursor:pointer; margin-bottom:12px;">Connect Notion</button>
+                            <button id="cgpt-sn-cancel" style="width:100%; padding:8px; background:none; border:none; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Cancel</button>
+                        `;
+                        document.body.appendChild(dialog);
+                        
+                        dialog.querySelector('#cgpt-sn-cancel').onclick = () => dialog.remove();
+                        dialog.querySelector('#cgpt-sn-auth').onclick = () => {
+                            const btn = dialog.querySelector('#cgpt-sn-auth');
+                            btn.innerHTML = 'Connecting...';
+                            chrome.runtime.sendMessage({ action: 'notion_auth' }, (response) => {
+                                if (response && response.success) {
+                                    chrome.storage.local.set({
+                                        navgpt_notion_token: response.token,
+                                        navgpt_notion_workspace: response.workspaceName
+                                    }, () => {
+                                        dialog.remove();
+                                        showSavedNotesNotionDialog(response.token, response.workspaceName);
+                                    });
+                                } else {
+                                    alert('Connection failed: ' + (response ? response.error : 'Unknown'));
+                                    btn.innerHTML = 'Connect Notion';
+                                }
+                            });
+                        };
+                    };
+
+                    // Check auth and show appropriate dialog
+                    chrome.storage.local.get(['navgpt_notion_token', 'navgpt_notion_workspace'], (notionRes) => {
+                        if(notionRes.navgpt_notion_token) {
+                            showSavedNotesNotionDialog(notionRes.navgpt_notion_token, notionRes.navgpt_notion_workspace);
+                        } else {
+                            showSavedNotesNotionConnect();
+                        }
+                    });
+                } else if (type === 'gdocs') {
                    const textToCopy = selectedNotes.map(formatNote).join('\n\n---\n\n');
                    navigator.clipboard.writeText(textToCopy).then(() => {
                       const originalText = fab.querySelector('.fab-text').textContent;
