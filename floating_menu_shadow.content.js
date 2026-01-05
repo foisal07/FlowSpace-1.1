@@ -3081,6 +3081,8 @@
       const sectionBtn = overlay.querySelector('#cgpt-v-add-section');
       const stickyBtn = overlay.querySelector('#cgpt-v-add-sticky');
       const textBtn = overlay.querySelector('#cgpt-v-add-text');
+      const assistantEditBtn = overlay.querySelector('#cgpt-assistant-sidebar-edit');
+      const assistantCloseBtn = overlay.querySelector('#cgpt-assistant-sidebar-close');
       console.log('[NavGPT] Button refs:', { commentBtn: !!commentBtn, sectionBtn: !!sectionBtn, stickyBtn: !!stickyBtn, textBtn: !!textBtn });
 
       // Comment Button Listener
@@ -3208,6 +3210,60 @@
            });
        } else {
            console.error('[NavGPT] Text button not found!');
+       }
+
+       // Assistant Sidebar Edit Button
+       if (assistantEditBtn) {
+           assistantEditBtn.addEventListener('click', (e) => {
+               e.stopPropagation();
+               const sidebar = overlay.querySelector('#cgpt-assistant-sidebar');
+               const content = overlay.querySelector('#cgpt-assistant-sidebar-content');
+               
+               if (!sidebar || !content) return;
+               
+               const isEditing = content.contentEditable === 'true';
+               
+               if (isEditing) {
+                   // Save Mode
+                   content.contentEditable = 'false';
+                   content.style.outline = 'none';
+                   // Revert icon to Edit
+                   assistantEditBtn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>';
+                   assistantEditBtn.title = 'Edit Message';
+                   
+                   const msgId = sidebar.getAttribute('data-msg-id');
+                   if (msgId) {
+                       const newContent = content.innerHTML;
+                       editedCards[msgId] = newContent;
+                       saveState();
+                       
+                       // Update Title to show Edited status
+                       const sidebarTitle = overlay.querySelector('#cgpt-sidebar-title');
+                       if (sidebarTitle && !sidebarTitle.innerText.includes('(Edited)')) {
+                            sidebarTitle.innerText += ' (Edited)';
+                       }
+                       
+                       if (typeof showToast === 'function') showToast('Message saved');
+                   }
+               } else {
+                   // Edit Mode
+                   content.contentEditable = 'true';
+                   content.style.outline = '2px solid #10a37f';
+                   content.focus();
+                   // Change icon to Save (Checkmark)
+                   assistantEditBtn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+                   assistantEditBtn.title = 'Save Message';
+               }
+           });
+       }
+
+       // Assistant Sidebar Close Button
+       if (assistantCloseBtn) {
+           assistantCloseBtn.addEventListener('click', (e) => {
+               e.stopPropagation();
+               const sidebar = overlay.querySelector('#cgpt-assistant-sidebar');
+               if (sidebar) sidebar.style.display = 'none';
+           });
        }
 
 
