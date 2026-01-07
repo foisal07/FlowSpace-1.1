@@ -300,7 +300,7 @@
     header.innerHTML = `
         <div style="font-weight: 600; font-size: 16px; color: ${isDark ? '#ececf1' : '#202123'}; display:flex; align-items:center; gap:8px;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-            Writing Doc
+            FlowDoc
         </div>
         <div style="display:flex; gap:8px;">
            <div style="position:relative;">
@@ -7348,20 +7348,33 @@ _Italic text_ with _underscores_`;
              border-color: #10a37f; background: #10a37f;
           }
 
-          /* Floating Action Bar */
-          .cgpt-notes-fab {
+          /* Floating Action Bar Container */
+          .cgpt-notes-actions-bar {
             position: absolute; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(100px);
-            background: var(--navgpt-primary, #10a37f); color: #fff;
-            padding: 12px 24px; border-radius: 30px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
             display: flex; align-items: center; gap: 12px;
-            cursor: pointer; font-weight: 600; font-size: 14px;
-            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s;
             z-index: 10020; opacity: 0; pointer-events: none;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s;
           }
-          .cgpt-notes-fab.visible { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
-          .cgpt-notes-fab:hover { background: #0e906f; box-shadow: 0 6px 24px rgba(0,0,0,0.4); }
-          .cgpt-notes-fab svg { width: 20px; height: 20px; }
+          .cgpt-notes-actions-bar.visible { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
+
+          /* Action Buttons */
+          .cgpt-notes-action-btn {
+            background: var(--navgpt-primary, #10a37f); color: #fff;
+            padding: 10px 20px; border-radius: 25px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            display: flex; align-items: center; gap: 8px;
+            cursor: pointer; font-weight: 600; font-size: 14px;
+            transition: background 0.2s, transform 0.2s;
+            border: none;
+          }
+          .cgpt-notes-action-btn:hover { background: #0e906f; transform: translateY(-2px); }
+          .cgpt-notes-action-btn:active { transform: translateY(0); }
+          .cgpt-notes-action-btn svg { width: 18px; height: 18px; }
+
+          .cgpt-notes-action-btn.send-chat-btn {
+            background: #3b82f6; /* Blue for Send to Chat */
+          }
+          .cgpt-notes-action-btn.send-chat-btn:hover { background: #2563eb; }
         `;
         document.head.appendChild(style);
       }
@@ -7771,118 +7784,15 @@ _Italic text_ with _underscores_`;
             // Send to Chat Logic
             item.querySelector('.send-to-chat').addEventListener('click', (e) => {
               e.stopPropagation();
+              this.addNoteToChatContext(note.text, 'saved-note-' + (note.id || originalIndex));
               
-              const noteText = note.text || '';
-              const noteId = 'saved-note-' + (note.id || originalIndex);
-              const isDark = document.documentElement.classList.contains('dark');
-              
-              // Find ChatGPT input
-              const promptArea = document.querySelector('#prompt-textarea');
-              const form = document.querySelector('form');
-              
-              if (promptArea && form) {
-                // Initialize array if needed
-                if (!window._cgptContextTexts) window._cgptContextTexts = [];
-                
-                // Avoid duplicates
-                if (window._cgptContextTexts.find(c => c.id === noteId)) {
-                  console.log('[NavGPT] Note already added as context');
-                  return;
-                }
-                
-                // Add to contexts
-                window._cgptContextTexts.push({ id: noteId, text: noteText });
-                
-                // Create pill
-                const pill = document.createElement('div');
-                pill.className = 'cgpt-note-pill';
-                pill.setAttribute('data-pill-id', noteId);
-                pill.style.cssText = `
-                  display: inline-flex;
-                  align-items: center;
-                  gap: 6px;
-                  background: ${isDark ? '#2d2d2d' : '#e8e8e8'};
-                  border: 1px solid ${isDark ? '#555' : '#ccc'};
-                  border-radius: 16px;
-                  padding: 4px 10px;
-                  margin: 4px;
-                  max-width: 200px;
-                  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                  font-size: 12px;
-                  color: ${isDark ? '#e5e5e5' : '#333'};
-                  box-shadow: 0 1px 2px rgba(0,0,0,0.1);
-                `;
-                
-                const iconSpan = document.createElement('span');
-                iconSpan.textContent = '📝';
-                iconSpan.style.fontSize = '11px';
-                
-                const textSpan = document.createElement('span');
-                textSpan.style.cssText = `
-                  white-space: nowrap;
-                  overflow: hidden;
-                  text-overflow: ellipsis;
-                  flex: 1;
-                  color: ${isDark ? '#aaa' : '#555'};
-                `;
-                textSpan.textContent = noteText.length > 25 ? noteText.substring(0, 25) + '...' : noteText;
-                textSpan.title = noteText;
-                
-                const removeBtn = document.createElement('button');
-                removeBtn.style.cssText = `
-                  background: none;
-                  border: none;
-                  cursor: pointer;
-                  color: ${isDark ? '#888' : '#666'};
-                  padding: 0;
-                  display: flex;
-                  align-items: center;
-                  justify-content: center;
-                  border-radius: 50%;
-                  transition: all 0.15s;
-                  width: 16px;
-                  height: 16px;
-                `;
-                removeBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
-                removeBtn.onclick = (ev) => {
-                  ev.stopPropagation();
-                  ev.preventDefault();
-                  pill.remove();
-                  window._cgptContextTexts = window._cgptContextTexts.filter(c => c.id !== noteId);
-                };
-                
-                pill.appendChild(iconSpan);
-                pill.appendChild(textSpan);
-                pill.appendChild(removeBtn);
-                
-                // Find or create pills container
-                let pillsContainer = form.querySelector('.cgpt-pills-container');
-                if (!pillsContainer) {
-                  pillsContainer = document.createElement('div');
-                  pillsContainer.className = 'cgpt-pills-container';
-                  pillsContainer.style.cssText = `
-                    display: flex;
-                    flex-wrap: wrap;
-                    align-items: center;
-                    padding: 4px 8px;
-                    gap: 0;
-                  `;
-                  form.insertBefore(pillsContainer, form.firstChild);
-                }
-                
-                pillsContainer.appendChild(pill);
-                
-                // Close notes overlay and focus input
-                overlay.style.opacity = '0';
-                overlay.style.pointerEvents = 'none';
-                setTimeout(() => {
-                  overlay.style.display = 'none';
-                  document.body.style.overflow = '';
-                }, 300);
-                
-                promptArea.focus();
-                console.log('[NavGPT] Saved note added as context. Total:', window._cgptContextTexts.length);
-              }
+              // Close notes overlay
+              overlay.style.opacity = '0';
+              overlay.style.pointerEvents = 'none';
+              setTimeout(() => {
+                overlay.style.display = 'none';
+                document.body.style.overflow = '';
+              }, 300);
             });
 
             targetContainer.appendChild(item);
@@ -7911,8 +7821,8 @@ _Italic text_ with _underscores_`;
           checkbox.className = 'cgpt-section-checkbox';
           const isDark = document.documentElement.classList.contains('dark') || document.documentElement.classList.contains('dark-mode');
           checkbox.style.cssText = `
-            width: 20px; 
-            height: 20px; 
+            width: 16px; 
+            height: 16px; 
             border-radius: 50%;
             border: 2px solid ${isDark ? '#666' : '#ccc'}; 
             background: ${isDark ? 'rgba(45, 45, 48, 0.9)' : 'rgba(255,255,255,0.9)'};
@@ -8023,12 +7933,25 @@ _Italic text_ with _underscores_`;
            renderNotes(otherNotes, otherGrid);
         }
 
-        // FAB Logic
-        let fab = overlay.querySelector('.cgpt-notes-fab');
-        if (!fab) {
-          fab = document.createElement('div');
-          fab.className = 'cgpt-notes-fab';
-          fab.innerHTML = `
+        // Actions Bar Logic
+        let actionsBar = overlay.querySelector('.cgpt-notes-actions-bar');
+        if (!actionsBar) {
+          actionsBar = document.createElement('div');
+          actionsBar.className = 'cgpt-notes-actions-bar';
+          
+          const sendChatBtn = document.createElement('button');
+          sendChatBtn.className = 'cgpt-notes-action-btn send-chat-btn';
+          sendChatBtn.innerHTML = `
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+            <span>Send to Chat</span>
+          `;
+          
+          const exportBtn = document.createElement('button');
+          exportBtn.className = 'cgpt-notes-action-btn export-btn';
+          exportBtn.innerHTML = `
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
@@ -8036,7 +7959,10 @@ _Italic text_ with _underscores_`;
             </svg>
             <span class="fab-text">Export 0 notes</span>
           `;
-          overlay.appendChild(fab);
+          
+          actionsBar.appendChild(sendChatBtn);
+          actionsBar.appendChild(exportBtn);
+          overlay.appendChild(actionsBar);
 
           // Export Menu
           const exportMenu = document.createElement('div');
@@ -8065,8 +7991,8 @@ _Italic text_ with _underscores_`;
           `;
           overlay.appendChild(exportMenu);
 
-          // FAB Click
-          fab.addEventListener('click', (e) => {
+          // Export Button Click
+          exportBtn.addEventListener('click', (e) => {
              e.stopPropagation();
              if (exportMenu.classList.contains('visible')) {
                exportMenu.classList.remove('visible');
@@ -8075,9 +8001,41 @@ _Italic text_ with _underscores_`;
              }
           });
           
+          // Send to Chat Button Click
+          sendChatBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            chrome.storage.local.get(['saved_notes'], (res) => {
+              const freshNotes = res.saved_notes || [];
+              const selectedNotes = [];
+              this.selectedIndices.forEach(idx => {
+                if (freshNotes[idx]) selectedNotes.push(freshNotes[idx]);
+              });
+              
+              if (selectedNotes.length === 0) return;
+              
+              // Add each selected note to chat context
+              selectedNotes.forEach((note, i) => {
+                const noteText = note.text || '';
+                const noteId = 'saved-note-' + (note.id || i + '-' + Date.now());
+                this.addNoteToChatContext(noteText, noteId);
+              });
+              
+              // Close notes overlay and show toast
+              overlay.style.opacity = '0';
+              overlay.style.pointerEvents = 'none';
+              setTimeout(() => {
+                overlay.style.display = 'none';
+                document.body.style.overflow = '';
+              }, 300);
+              
+              // Clear selection for next time
+              this.selectedIndices.clear();
+            });
+          });
+          
           // Close menu on outside click
           document.addEventListener('click', (e) => {
-            if (!fab.contains(e.target) && !exportMenu.contains(e.target)) {
+            if (!actionsBar.contains(e.target) && !exportMenu.contains(e.target)) {
                exportMenu.classList.remove('visible');
             }
           });
@@ -8424,10 +8382,11 @@ _Italic text_ with _underscores_`;
         const updateFab = () => {
           const count = this.selectedIndices.size;
           if (count > 0) {
-            fab.querySelector('.fab-text').textContent = `Export ${count} note${count > 1 ? 's' : ''}`;
-            fab.classList.add('visible');
+            const fabText = actionsBar.querySelector('.fab-text');
+            if (fabText) fabText.textContent = `Export ${count} note${count > 1 ? 's' : ''}`;
+            actionsBar.classList.add('visible');
           } else {
-            fab.classList.remove('visible');
+            actionsBar.classList.remove('visible');
             const menu = overlay.querySelector('.cgpt-export-menu');
             if (menu) menu.classList.remove('visible');
           }
@@ -8451,6 +8410,219 @@ _Italic text_ with _underscores_`;
         document.body.removeChild(a);
         window.URL.revokeObjectURL(url);
       }, 0);
+    }
+
+    showToast(message, duration = 3000) {
+      const toast = document.createElement('div');
+      const isDark = document.documentElement.classList.contains('dark') || document.documentElement.classList.contains('dark-mode');
+      toast.style.cssText = `
+        position: fixed; top: 30px; left: 50%; transform: translateX(-50%);
+        background: ${isDark ? '#333' : '#10a37f'}; 
+        color: white; padding: 12px 24px; border-radius: 8px;
+        font-size: 14px; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        z-index: 2147483647; opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
+        font-family: -apple-system, sans-serif;
+      `;
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      void toast.offsetHeight;
+      toast.style.opacity = '1';
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, duration);
+    }
+
+    addNoteToChatContext(noteText, noteId) {
+      if (!noteText) return;
+      
+      const isDark = document.documentElement.classList.contains('dark') || document.documentElement.classList.contains('dark-mode');
+      
+      // Find ChatGPT input
+      const promptArea = document.querySelector('#prompt-textarea');
+      const form = document.querySelector('form');
+      
+      if (promptArea && form) {
+        // Initialize array if needed
+        if (!window._cgptContextTexts) window._cgptContextTexts = [];
+        
+        // Avoid duplicates
+        if (window._cgptContextTexts.find(c => c.id === noteId)) {
+          console.log('[NavGPT] Note already added as context');
+          return;
+        }
+        
+        // Add to contexts
+        window._cgptContextTexts.push({ id: noteId, text: noteText });
+        
+        // Create pill
+        const pill = document.createElement('div');
+        pill.className = 'cgpt-note-pill';
+        pill.setAttribute('data-pill-id', noteId);
+        pill.style.cssText = `
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          background: ${isDark ? '#2d2d2d' : '#e8e8e8'};
+          border: 1px solid ${isDark ? '#555' : '#ccc'};
+          border-radius: 16px;
+          padding: 4px 10px;
+          margin: 4px;
+          max-width: 200px;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          font-size: 12px;
+          color: ${isDark ? '#e5e5e5' : '#333'};
+          box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        `;
+        
+        const iconSpan = document.createElement('span');
+        iconSpan.textContent = '📝';
+        iconSpan.style.fontSize = '11px';
+        
+        const textSpan = document.createElement('span');
+        textSpan.style.cssText = `
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          flex: 1;
+          color: ${isDark ? '#aaa' : '#555'};
+        `;
+        textSpan.textContent = noteText.length > 25 ? noteText.substring(0, 25) + '...' : noteText;
+        textSpan.title = noteText;
+        
+        const removeBtn = document.createElement('button');
+        removeBtn.style.cssText = `
+          background: none;
+          border: none;
+          cursor: pointer;
+          color: ${isDark ? '#888' : '#666'};
+          padding: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 50%;
+          transition: all 0.15s;
+          width: 16px;
+          height: 16px;
+        `;
+        removeBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
+        removeBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+          pill.remove();
+          window._cgptContextTexts = window._cgptContextTexts.filter(c => c.id !== noteId);
+          
+          // Check if it was the last pill
+          const container = form.querySelector('.cgpt-pills-container');
+          if (container && container.children.length === 0) {
+            container.remove();
+          }
+        };
+        
+        pill.appendChild(iconSpan);
+        pill.appendChild(textSpan);
+        pill.appendChild(removeBtn);
+        
+        // Find or create pills container
+        let pillsContainer = form.querySelector('.cgpt-pills-container');
+        if (!pillsContainer) {
+          pillsContainer = document.createElement('div');
+          pillsContainer.className = 'cgpt-pills-container';
+          pillsContainer.style.cssText = `
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            padding: 4px 8px;
+            gap: 0;
+          `;
+          form.insertBefore(pillsContainer, form.firstChild);
+        }
+        
+        pillsContainer.appendChild(pill);
+        promptArea.focus();
+        
+        // Setup interceptors if not already set
+        this.ensureContextInterceptors();
+        
+        this.showToast('Added to Chat Context');
+        console.log('[NavGPT] Note added as context. Total:', window._cgptContextTexts.length);
+      }
+    }
+
+    ensureContextInterceptors() {
+      if (window._cgptInterceptorsSet) return;
+
+      window._cgptCombineAndSend = () => {
+        const contexts = window._cgptContextTexts || [];
+        if (contexts.length === 0) return false;
+        const pArea = document.querySelector('#prompt-textarea');
+        const uText = (pArea.innerText || pArea.textContent || '').trim();
+        if (!uText) return false;
+        
+        let combinedText = '';
+        if (contexts.length === 1) {
+            combinedText = `Context:\n${contexts[0].text}\n\n---\n\nUser question: ${uText}`;
+        } else {
+            combinedText = 'Contexts:\n';
+            contexts.forEach((ctx, i) => combinedText += `${i + 1}. ${ctx.text}\n`);
+            combinedText += `\n---\n\nUser question: ${uText}`;
+        }
+        
+        pArea.textContent = combinedText;
+        pArea.innerText = combinedText;
+        pArea.dispatchEvent(new Event('input', { bubbles: true }));
+        
+        const f = document.querySelector('form');
+        if(f && f.querySelector('.cgpt-pills-container')) f.querySelector('.cgpt-pills-container').remove();
+        window._cgptContextTexts = [];
+        return true;
+      };
+
+      const addListener = (type, handler) => document.addEventListener(type, handler, true);
+      
+      addListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+            const ctx = window._cgptContextTexts || [];
+            if (ctx.length > 0 && window._cgptCombineAndSend) {
+                const t = ev.target;
+                if (t && (t.id === 'prompt-textarea' || t.closest('#prompt-textarea'))) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    ev.stopImmediatePropagation();
+                    if (window._cgptCombineAndSend()) {
+                        setTimeout(() => {
+                            const ne = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
+                            t.dispatchEvent(ne);
+                        }, 50);
+                    }
+                }
+            }
+        }
+      });
+      
+      addListener('submit', (ev) => {
+        const ctx = window._cgptContextTexts || [];
+            if (ctx.length > 0 && window._cgptCombineAndSend) {
+            ev.preventDefault();
+            if (window._cgptCombineAndSend()) setTimeout(() => ev.target.submit(), 50);
+        }
+      });
+      
+      addListener('click', (ev) => {
+        const ctx = window._cgptContextTexts || [];
+        if (ctx.length > 0 && window._cgptCombineAndSend) {
+            const btn = ev.target.closest('button[data-testid="send-button"]') || ev.target.closest('button[type="submit"]');
+            if (btn) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                ev.stopImmediatePropagation();
+                if (window._cgptCombineAndSend()) setTimeout(() => btn.click(), 50);
+            }
+        }
+      });
+      
+      window._cgptInterceptorsSet = true;
+      console.log('[NavGPT] Interceptors initialized');
     }
 
     showPinsOverlay() {
