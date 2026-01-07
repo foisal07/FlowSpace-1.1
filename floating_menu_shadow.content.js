@@ -6684,27 +6684,6 @@ _Italic text_ with _underscores_`;
       header.innerHTML = `
         <div style="display:flex; align-items:center; gap:16px; min-width: 0;">
            <h2 style="margin:0; font-size:18px; font-weight:600; white-space:nowrap; color: var(--navgpt-text-primary);">Saved Notes</h2>
-           <button class="cgpt-select-all-btn" style="
-              padding:7px 14px; 
-              background:transparent; 
-              border:1px solid var(--navgpt-border); 
-              border-radius:8px; 
-              cursor:pointer; 
-              font-size:13px; 
-              color:var(--navgpt-text-secondary); 
-              font-weight:500; 
-              transition:all 0.15s ease; 
-              white-space:nowrap;
-              display:flex;
-              align-items:center;
-              gap:6px;
-              line-height:1;
-           ">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:15px; height:15px; flex-shrink:0;">
-                <polyline points="20 6 9 17 4 12"></polyline>
-              </svg>
-              <span style="margin-top:1px;">Select All</span>
-           </button>
         </div>
         <div class="cgpt-notes-search">
            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -6725,8 +6704,28 @@ _Italic text_ with _underscores_`;
         }, 50);
       });
 
-      // Select All Button Listener
-      const selectAllBtn = header.querySelector('.cgpt-select-all-btn');
+      // List Wrapper (to contain absolute Select All button)
+      const listWrapper = document.createElement('div');
+      listWrapper.style.cssText = `flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column;`;
+
+      // Select All Button
+      const selectAllBtn = document.createElement('button');
+      selectAllBtn.className = 'cgpt-select-all-btn';
+      selectAllBtn.style.cssText = `
+        position: absolute; top: 12px; right: 26px; z-index: 100;
+        padding: 8px 16px; background: transparent; border: none;
+        border-radius: 10px; cursor: pointer; font-size: 12px; color: #888;
+        font-weight: 600; transition: all 0.2s ease; white-space: nowrap;
+        display: flex; align-items: center; gap: 8px; line-height: 1;
+        text-transform: uppercase; letter-spacing: 0.5px;
+      `;
+      selectAllBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:14px; height:14px; flex-shrink:0;">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        <span>Select All</span>
+      `;
+
       selectAllBtn.addEventListener('click', () => {
         chrome.storage.local.get(['saved_notes'], (result) => {
           let notes = result.saved_notes || [];
@@ -6755,20 +6754,20 @@ _Italic text_ with _underscores_`;
             // Deselect all
             allIndices.forEach(idx => this.selectedIndices.delete(idx));
             selectAllBtn.innerHTML = `
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:15px; height:15px; flex-shrink:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:14px; height:14px; flex-shrink:0;">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
-              <span style="margin-top:1px;">Select All</span>
+              <span>Select All</span>
             `;
           } else {
             // Select all
             allIndices.forEach(idx => this.selectedIndices.add(idx));
             selectAllBtn.innerHTML = `
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:15px; height:15px; flex-shrink:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:14px; height:14px; flex-shrink:0;">
                 <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
                 <polyline points="9 11 12 14 22 4"></polyline>
               </svg>
-              <span style="margin-top:1px;">Deselect All</span>
+              <span>Deselect All</span>
             `;
           }
           
@@ -6784,8 +6783,11 @@ _Italic text_ with _underscores_`;
         padding: 24px; overflow-y: auto; flex: 1;
       `;
 
+      listWrapper.appendChild(selectAllBtn);
+      listWrapper.appendChild(listContainer);
+
       mainContent.appendChild(header);
-      mainContent.appendChild(listContainer);
+      mainContent.appendChild(listWrapper);
       
       content.appendChild(sidebar);
       content.appendChild(mainContent);
@@ -7153,11 +7155,6 @@ _Italic text_ with _underscores_`;
           .cgpt-sidebar-action-btn svg { width: 14px; height: 14px; margin: 0; min-width: 14px; }
           .dark .cgpt-sidebar-action-btn:hover, .dark-mode .cgpt-sidebar-action-btn:hover { background: rgba(255,255,255,0.1); }
           
-          .cgpt-select-all-btn:hover { 
-            background: rgba(0,0,0,0.04) !important; 
-            border-color: rgba(0,0,0,0.2) !important; 
-            color: var(--navgpt-text-primary) !important;
-          }
           
           @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
@@ -7204,11 +7201,7 @@ _Italic text_ with _underscores_`;
             .cgpt-notes-search input { background: rgba(255,255,255,0.1); }
             .cgpt-notes-search input:focus { background: rgba(255,255,255,0.15); box-shadow: none; }
             
-            .dark .cgpt-select-all-btn:hover, .dark-mode .cgpt-select-all-btn:hover { 
-              background: rgba(255,255,255,0.06) !important; 
-              border-color: rgba(255,255,255,0.25) !important;
-              color: var(--navgpt-text-primary) !important;
-            }
+            .close-btn { color: #ececf1 !important; }
 
             /* Border overrides */
             .cgpt-notes-sidebar { border-right-color: #444 !important; }
@@ -7217,6 +7210,7 @@ _Italic text_ with _underscores_`;
           .dark .cgpt-notes-modal, .dark-mode .cgpt-notes-modal { 
             background: #202123 !important; color: #ececf1 !important; border-color: rgba(255,255,255,0.1) !important; 
           }
+          .dark .close-btn, .dark-mode .close-btn { color: #ececf1 !important; }
           .dark .cgpt-note-item, .dark-mode .cgpt-note-item { 
             background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.1); 
           }
@@ -8713,6 +8707,7 @@ _Italic text_ with _underscores_`;
             .cgpt-pins-sidebar-item.active { background: rgba(255,255,255,0.15); color: #10a37f; }
             .cgpt-pins-search input { background: rgba(255,255,255,0.1); }
             .cgpt-pins-search input:focus { background: rgba(255,255,255,0.15); box-shadow: none; }
+            .close-btn { color: #ececf1 !important; }
             .cgpt-pins-confirm-dialog { background: #2d2d30; color: #ececf1; }
             .cgpt-pins-confirm-dialog p { color: #aaa; }
             .cgpt-pins-confirm-cancel { color: #aaa; }
@@ -8738,6 +8733,7 @@ _Italic text_ with _underscores_`;
           .dark .cgpt-pins-label-popup { background: #2d2d30; border-color: rgba(255,255,255,0.1); }
           .dark .cgpt-pins-label-popup-item { color: #ececf1; }
           .dark .cgpt-pins-label-popup-item:hover { background: rgba(255,255,255,0.1); }
+          .dark .close-btn { color: #ececf1 !important; }
         `;
         document.head.appendChild(style);
       }
@@ -11068,6 +11064,7 @@ _Italic text_ with _underscores_`;
           /* Dark mode */
           @media (prefers-color-scheme: dark) {
             .cgpt-work-manager-modal { background: #202123 !important; color: #ececf1 !important; border-color: rgba(255,255,255,0.1) !important; }
+            .close-btn { color: #ececf1 !important; }
             .cgpt-work-manager-modal h2 { color: #ececf1 !important; }
             .cgpt-wm-folder-card { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.1); }
             .cgpt-wm-folder-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.3); background: rgba(255,255,255,0.08); }
@@ -11085,6 +11082,7 @@ _Italic text_ with _underscores_`;
           .dark .cgpt-work-manager-modal, .dark-mode .cgpt-work-manager-modal { 
             background: #202123 !important; color: #ececf1 !important; border-color: rgba(255,255,255,0.1) !important; 
           }
+          .dark .close-btn, .dark-mode .close-btn { color: #ececf1 !important; }
           .dark .cgpt-wm-folder-card, .dark-mode .cgpt-wm-folder-card { 
             background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.1); 
           }
@@ -11797,6 +11795,7 @@ _Italic text_ with _underscores_`;
           /* Dark Mode Overrides for specific elements if needed */
           @media (prefers-color-scheme: dark) {
              .cgpt-chats-modal { background: #202123 !important; color: #ececf1 !important; border-color: rgba(255,255,255,0.1) !important; }
+            .close-btn { color: #ececf1 !important; }
              .cgpt-chat-item { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.1); }
              .cgpt-chat-item:hover { background: rgba(255,255,255,0.08); }
              .cgpt-chats-sidebar { border-right-color: #444 !important; }
@@ -11805,6 +11804,7 @@ _Italic text_ with _underscores_`;
              .cgpt-chat-actions button:hover { background: rgba(255,255,255,0.1); color: #fff; }
           }
           .dark .cgpt-chats-modal, .dark-mode .cgpt-chats-modal { background: #202123 !important; color: #ececf1 !important; border-color: rgba(255,255,255,0.1) !important; }
+          .dark .close-btn, .dark-mode .close-btn { color: #ececf1 !important; }
           .dark .cgpt-chat-item, .dark-mode .cgpt-chat-item { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.1); }
           .dark .cgpt-chats-sidebar, .dark-mode .cgpt-chats-sidebar { border-right-color: #444 !important; }
           .dark .cgpt-chat-actions, .dark-mode .cgpt-chat-actions { background: #2d2d30 !important; border-color: rgba(0,0,0,0.3) !important; box-shadow: 0 2px 8px rgba(0,0,0,0.3) !important; }
