@@ -1475,7 +1475,11 @@
           // Send to Visual Canvas Button
           const sendBtn = document.createElement('button');
           sendBtn.title = 'Create Sticky Note in Visual Canvas';
-          sendBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>`;
+          // Use File+Plus icon instead of Paper Plane to match Visual Canvas Stickies
+          sendBtn.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+               <path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z"></path>
+               <path d="M14 3v5h5M16 13H8M16 17H8M10 9H8"></path>
+          </svg>`;
           sendBtn.style.cssText = `
             display: flex; align-items: center; justify-content: center;
             width: 32px; height: 32px;
@@ -1488,28 +1492,75 @@
 
           sendBtn.onmousedown = (e) => e.stopPropagation(); // Prevent clearing selection
           sendBtn.onclick = (e) => {
-            e.stopPropagation();
             e.preventDefault();
-            const selText = window.getSelection().toString().trim();
-            if (!selText) return;
+            let finalText = window.getSelection().toString().trim();
+            if(!finalText && menu.dataset.selectedText) finalText = menu.dataset.selectedText;
+            
+            if (!finalText) return;
+            const selText = finalText;
+            
+            // Check if Visual Overlay is active
+            const overlay = document.getElementById('cgpt-visual-overlay');
+            if (overlay && overlay.style.display !== 'none') {
+                 console.log('[NavGPT] Visual Overlay active, dispatching sticky request...');
+                 // Dispatch to Visual Overlay for correct placement
+                 const rect = menu.getBoundingClientRect();
+                 document.dispatchEvent(new CustomEvent('cgpt-create-sticky-request', { 
+                     detail: { 
+                         text: selText, 
+                         x: rect.left, 
+                         y: rect.top 
+                     } 
+                 }));
+                 console.log('[NavGPT] Dispatch sent.');
+                 menu.style.display = 'none';
+                 window.getSelection().removeAllRanges();
+                 return;
+            }
 
             const cid = getCid();
             
-            // Create Sticky Note logic
+            // Create Sticky Note logic (Fallback/Offline)
             const safeText = selText.replace(/\n/g, '<br>');
-            const newItem = {
-                id: Date.now().toString(),
-                text: safeText,
-                x: 100 + (Math.random() * 50),
-                y: 100 + (Math.random() * 50),
-                type: 'sticky'
-            };
-
             const key = `cgpt-visual-${cid}`;
             
             chrome.storage.local.get([key], (result) => {
                 let state = result[key] || {};
                 if (!state.manualCards) state.manualCards = [];
+
+                // Smart Placement (replicated for global scope)
+                const BOX_W = 260;
+                const BOX_H = 260;
+                const startX = 100; 
+                const startY = 100;
+                
+                let cx = startX;
+                let cy = startY;
+                let attempts = 0;
+                
+                const existing = state.manualCards.map(c => ({x: parseFloat(c.x), y: parseFloat(c.y)}));
+                
+                while (attempts < 50) {
+                     const isClear = !existing.some(p => Math.abs(p.x - cx) < BOX_W && Math.abs(p.y - cy) < BOX_H);
+                     if (isClear) break;
+                     
+                     const radius = Math.floor(attempts / 8) + 1;
+                     const angle = (attempts % 8) * (Math.PI / 4);
+                     const dist = radius * 260;
+                     
+                     cx = startX + Math.cos(angle) * dist;
+                     cy = startY + Math.sin(angle) * dist;
+                     attempts++;
+                }
+
+                const newItem = {
+                    id: Date.now().toString(),
+                    text: safeText,
+                    x: cx,
+                    y: cy,
+                    type: 'sticky'
+                };
+                
                 state.manualCards.push(newItem);
                 
                 chrome.storage.local.set({ [key]: state }, () => {
@@ -1539,7 +1590,9 @@
           saveBtn.onclick = (e) => {
              e.stopPropagation();
              e.preventDefault();
-             const selText = window.getSelection().toString().trim();
+             let finalText = window.getSelection().toString().trim();
+             if(!finalText && menu.dataset.selectedText) finalText = menu.dataset.selectedText;
+             const selText = finalText;
              if (!selText) return;
              
              chrome.storage.local.get({ saved_notes: [] }, (res) => {
@@ -1581,7 +1634,9 @@
           writingBtn.onclick = (e) => {
              e.stopPropagation();
              e.preventDefault();
-             const selText = window.getSelection().toString().trim();
+             let finalText = window.getSelection().toString().trim();
+             if(!finalText && menu.dataset.selectedText) finalText = menu.dataset.selectedText;
+             const selText = finalText;
              if (!selText) return;
              
              const cid = getCid();
@@ -1626,7 +1681,9 @@
         }
 
         // Position Menu (Fixed)
-        // Re-check selection in case it changed?
+        // Store text to persist if selection is lost
+        if (text) menu.dataset.selectedText = text;
+
         if (window.getSelection().rangeCount === 0) return;
         
         const range = window.getSelection().getRangeAt(0);
@@ -2436,6 +2493,7 @@
       };
 
       if(makeStickyBtn) {
+          makeStickyBtn.onmousedown = (e) => e.preventDefault(); // Prevent clearing selection
           makeStickyBtn.addEventListener('click', (e) => {
               e.stopPropagation(); // prevent lost selection?
               const sel = window.getSelection();
@@ -2445,16 +2503,27 @@
                   const r = textMenu.getBoundingClientRect();
                   const vRect = overlay.querySelector('#cgpt-visual-viewport').getBoundingClientRect();
                   // Create sticky note at menu position (canvas coords)
-                  const x = (r.left - vRect.left - state.panX) / state.scale;
-                  const y = (r.top - vRect.top - state.panY) / state.scale;
+                  const menuX = (r.left - vRect.left - state.panX) / state.scale;
+                  const menuY = (r.top - vRect.top - state.panY) / state.scale;
 
                   const safeText = txt.replace(/\n/g, '<br>'); // preserve lines
+                  
+                  // Use Smart Placement even here to avoid overlaps if user clicks repeatedly or selects same text
+                  // We use menu position as "seed" but check for collisions
+                  let finalX = menuX + 20;
+                  let finalY = menuY + 20;
+                  
+                  if (typeof findSmartPosition === 'function') {
+                      const sp = findSmartPosition(finalX, finalY);
+                      finalX = sp.x;
+                      finalY = sp.y;
+                  }
 
                   const newCard = {
                       id: Date.now().toString(),
                       text: safeText,
-                      x: x + 20, // offset slightly
-                      y: y + 20
+                      x: finalX,
+                      y: finalY
                   };
                   manualCards.push(newCard);
                   saveState();
@@ -2467,7 +2536,81 @@
           });
       }
 
-      // Helper to close export menu
+
+       // Listen for external sticky creation requests (from sidebar/global selection)
+       document.addEventListener('cgpt-create-sticky-request', (e) => {
+           console.log('[NavGPT] Received sticky request', e.detail);
+           if (!overlay || overlay.style.display === 'none') {
+               console.log('[NavGPT] Overlay hidden/missing, ignoring.');
+               return;
+           }
+           const { text, x, y } = e.detail;
+           if (!text) return;
+           
+           try {
+               // Calculate proper canvas position
+               const vp = overlay.querySelector('#cgpt-visual-viewport');
+               if(!vp) { console.error('[NavGPT] No viewport found'); return; }
+               
+               const vRect = vp.getBoundingClientRect();
+               
+               // Default to center if x,y missing
+               let screenX = x || (vRect.left + vRect.width / 2);
+               let screenY = y || (vRect.top + vRect.height / 2);
+               
+               // Ensure visibility vs Sidebar
+               const sidebar = overlay.querySelector('#cgpt-assistant-sidebar');
+               if (sidebar && sidebar.style.display !== 'none') {
+                   const sbRect = sidebar.getBoundingClientRect();
+                   if (screenX < sbRect.right + 20) {
+                       screenX = sbRect.right + 50; 
+                       if (screenY < sbRect.top) screenY = sbRect.top + 50;
+                   }
+               }
+               
+               // Safe State Access
+               let panX = 0, panY = 0, scale = 1;
+               if (typeof state !== 'undefined' && state) {
+                   panX = state.panX || 0;
+                   panY = state.panY || 0;
+                   scale = state.scale || 1;
+               } else {
+                   console.warn('[NavGPT] State undefined, using defaults');
+               }
+               
+               let canvasX = (screenX - vRect.left - panX) / scale;
+               let canvasY = (screenY - vRect.top - panY) / scale;
+               
+               // Smart Placement
+               if (typeof findSmartPosition === 'function') {
+                   const sp = findSmartPosition(canvasX, canvasY);
+                   canvasX = sp.x;
+                   canvasY = sp.y;
+               }
+
+               const newCard = {
+                   id: Date.now().toString(),
+                   text: text.replace(/\n/g, '<br>'),
+                   x: canvasX,
+                   y: canvasY,
+                   type: 'sticky'
+               };
+               
+               if (typeof manualCards !== 'undefined') {
+                   manualCards.push(newCard);
+                   if (typeof saveState === 'function') saveState();
+                   if (typeof renderManualCards === 'function') renderManualCards();
+                   if (typeof showToast === 'function') showToast('Sticky note created');
+                   console.log('[NavGPT] Sticky note created via request at', canvasX, canvasY);
+               } else {
+                   console.error('[NavGPT] manualCards undefined!');
+               }
+           } catch(err) {
+               console.error('[NavGPT] Error processing sticky request:', err);
+           }
+       });
+
+       // Helper to close export menu
        const shapeBtn = overlay.querySelector('#cgpt-v-add-shape');
        if (shapeBtn) {
            shapeBtn.addEventListener('click', (e) => {
@@ -3479,18 +3622,25 @@
               .replace(/&#39;/gi, "'")
               .trim();                          // Final trim
           
-          // Calculate center of viewport in canvas coordinates
-          const viewportEl = document.querySelector('#cgpt-visual-viewport');
-          const viewportRect = viewportEl ? viewportEl.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
-          const centerX = (viewportRect.width / 2 - state.panX) / state.scale - 114; // 114 = half of sticky width
-          const centerY = (viewportRect.height / 2 - state.panY) / state.scale - 114; // 114 = half of sticky height
-          
+
+          // Use shared smart placement
+          if (finalX === undefined || finalY === undefined) {
+              const viewportEl = document.querySelector('#cgpt-visual-viewport');
+              const viewportRect = viewportEl ? viewportEl.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
+              const centerX = (viewportRect.width / 2 - state.panX) / state.scale - 114;
+              const centerY = (viewportRect.height / 2 - state.panY) / state.scale - 114;
+              
+              const smartPos = findSmartPosition(centerX, centerY);
+              finalX = smartPos.x;
+              finalY = smartPos.y;
+          }
+
           const newCard = {
               id: Date.now().toString(),
               text: formattedText,
               type: 'sticky',
-              x: x !== undefined ? x : centerX,
-              y: y !== undefined ? y : centerY
+              x: finalX,
+              y: finalY
           };
           manualCards.push(newCard);
           saveState();
@@ -3804,12 +3954,62 @@ _Italic text_ with _underscores_`;
 
       let currentCards = []; 
       let manualCards = []; 
+      
+      // Helper: Smart Placement to avoid stacking 
+      function findSmartPosition(startX, startY) {
+           const W = 400; 
+           // Actually sticky notes are variable. Default width CSS?
+           // Let's assume a safe box of 250x250 for sticky notes to be sure.
+           const BOX_W = 260; 
+           const BOX_H = 260; 
+           
+           let attempts = 0;
+           let cx = startX;
+           let cy = startY;
+           
+           // Existing positions
+           const existing = manualCards.filter(c => c && c.x != null && c.y != null).map(c => ({x: parseFloat(c.x), y: parseFloat(c.y)}));
+           
+           // Check center first
+           const isClear = (tx, ty) => !existing.some(p => Math.abs(p.x - tx) < BOX_W && Math.abs(p.y - ty) < BOX_H);
+           
+           if (isClear(cx, cy)) {
+               return { x: cx, y: cy };
+           }
+           
+           // Spiral Search
+           while (attempts < 50) {
+               // Try offsets in expanding rings
+               // Ring 1: 1*BOX_W, Ring 2: 2*BOX_W...
+               // For simplicity, just random nearby slots in a grid? 
+               // Deterministic Spiral is better UX.
+               
+               // Layer 1: 8 neighbors
+               // Layer 2: 16 neighbors...
+               // Let's implement a simple expanding grid search
+               
+               // Simplified: Try random slots in expanding radius to be fast
+               const radius = Math.floor(attempts / 8) + 1;
+               const angle = (attempts % 8) * (Math.PI / 4);
+               const dist = radius * 260;
+               
+               const tx = startX + Math.cos(angle) * dist;
+               const ty = startY + Math.sin(angle) * dist;
+               
+               if (isClear(tx, ty)) return { x: tx, y: ty };
+               
+               attempts++;
+           }
+           
+           // Fallback
+           return { x: startX + Math.random() * 50, y: startY + Math.random() * 50 };
+      }
+      
       let selectedManualIds = new Set(); 
       let manualConnections = []; // [{id, fromId, toId, type}]
       let sections = [];
 
       let editedCards = {}; // Map<messageId, content> 
-      let msgTimestamps = {}; // Map<messageId, timestamp> 
 
       let activeAssistantId = null; 
       let lastMessageCount = 0;
@@ -4214,8 +4414,7 @@ _Italic text_ with _underscores_`;
              manualCards,
              sections,
              manualConnections,
-             editedCards,
-             msgTimestamps
+             editedCards
          };
          chrome.storage.local.set({ [`cgpt-visual-${cid}`]: data });
       };
@@ -4228,7 +4427,6 @@ _Italic text_ with _underscores_`;
          manualConnections = [];
          sections = [];
           editedCards = {};
-          msgTimestamps = {};
           hasAutoOpenedLatest = false;
          shouldAutoOpenLatest = false;
          
@@ -4239,7 +4437,6 @@ _Italic text_ with _underscores_`;
                  if (data.manualConnections) manualConnections = data.manualConnections;
                  if (data.sections) sections = data.sections;
                   if (data.editedCards) editedCards = data.editedCards;
-                  if (data.msgTimestamps) msgTimestamps = data.msgTimestamps;
              }
              if (cb) cb();
          });
@@ -4338,11 +4535,6 @@ _Italic text_ with _underscores_`;
                   // Update Content (only text for user)
                   // Update Content (only text for user)
                   
-                  // Capture Timestamp
-                  if (!msgTimestamps[msgId]) {
-                      msgTimestamps[msgId] = Date.now();
-                      stateChanged = true;
-                  }
 
                   let body = card.querySelector('.cgpt-v-body');
                   if (!body) {
@@ -4360,8 +4552,7 @@ _Italic text_ with _underscores_`;
                       collapsed: false,
                       msgId: msgId,
                       msgId: msgId,
-                      assistantData: null,
-                      timestamp: msgTimestamps[msgId]
+                      assistantData: null
                   };
                   cards.push(cardItem);
                   lastUserCardItem = cardItem;
@@ -4489,13 +4680,6 @@ _Italic text_ with _underscores_`;
               txtDiv.style.marginBottom = '0px';
               btn.appendChild(txtDiv);
 
-              if (item.timestamp) {
-                  const dateDiv = document.createElement('div');
-                  const d = new Date(item.timestamp);
-                  dateDiv.innerText = d.toLocaleString(undefined, {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
-                  dateDiv.style.cssText = `font-size: 10px; color: ${isDark ? '#999' : '#888'}; text-align: right; margin-top: 6px; border-top: 1px solid ${isDark ? '#555' : '#e5e5e5'}; padding-top: 4px;`;
-                  btn.appendChild(dateDiv);
-              }
         
               // Tooltip: Show Assistant Excerpt if available
               let tooltipText = '';
@@ -4735,16 +4919,16 @@ _Italic text_ with _underscores_`;
                 z-index: 100;
              `;
              
-             // Color options
+             // Color options (FigJam-style subtle pastels)
              const colors = [
-                 { light: '#f7f7f8', dark: 'rgba(255,255,255,0.05)' },  // Default
-                 { light: '#fff9c4', dark: 'rgba(255,249,196,0.15)' },  // Yellow
-                 { light: '#ffe0b2', dark: 'rgba(255,224,178,0.15)' },  // Orange
-                 { light: '#f0f4c3', dark: 'rgba(240,244,195,0.15)' },  // Lime
-                 { light: '#b2dfdb', dark: 'rgba(178,223,219,0.15)' },  // Teal
-                 { light: '#bbdefb', dark: 'rgba(187,222,251,0.15)' },  // Blue
-                 { light: '#d1c4e9', dark: 'rgba(209,196,233,0.15)' },  // Purple
-                 { light: '#f8bbd9', dark: 'rgba(248,187,217,0.15)' },  // Pink
+                 { light: '#F5F5F5', dark: 'rgba(255,255,255,0.05)' },  // Gray (Default)
+                 { light: '#FFF9C4', dark: 'rgba(255,245,157,0.1)' },   // Soft Yellow
+                 { light: '#E8F5E9', dark: 'rgba(165,214,167,0.1)' },   // Soft Green
+                 { light: '#E1F5FE', dark: 'rgba(129,212,250,0.1)' },   // Soft Blue
+                 { light: '#F3E5F5', dark: 'rgba(206,147,216,0.1)' },   // Soft Purple
+                 { light: '#FCE4EC', dark: 'rgba(244,143,177,0.1)' },   // Soft Pink
+                 { light: '#FFF3E0', dark: 'rgba(255,183,77,0.1)' },    // Soft Orange
+                 { light: '#FFEBEE', dark: 'rgba(239,154,154,0.1)' },   // Soft Red
              ];
              
              colors.forEach(c => {
