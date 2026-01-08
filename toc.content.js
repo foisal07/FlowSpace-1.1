@@ -391,7 +391,7 @@ class SidebarManager {
       "aria-describedby": "toc-content",
       innerHTML: `
         <div class="toc-header">
-          <h3 id="toc-title" class="toc-title">Navigate messages</h3>
+          <h3 id="toc-title" class="toc-title">Chat flow</h3>
           <button class="toc-close" id="toc-close" aria-label="Close table of contents">×</button>
         </div>
         <div class="toc-content" id="toc-content" role="region" aria-label="Table of contents navigation">

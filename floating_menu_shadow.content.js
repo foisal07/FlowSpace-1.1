@@ -122,12 +122,12 @@
 
       // Order: Visual Canvas, Saved Notes, Chat Manager, Chat History, Writing Doc, Chat Outline
       wrap.innerHTML =
-        btn("visual", "Visual canvas", svgVisual) +
-        btn("writing", "Writing Mode", svgWriting) +
-        btn("notes", "Saved notes", svgNote) +
-        btn("work-manager", "Chat manager", svgFolder) +
-        btn("all-chats", "Chat history", svgChats) +
-        btn("outline", "Chat outline", svgBullet);
+        btn("visual", "Flow Board", svgVisual) +
+        btn("writing", "Flow Doc", svgWriting) +
+        btn("notes", "Saved Notes", svgNote) +
+        btn("outline", "Chat Flow", svgBullet) +
+        btn("work-manager", "Chat Manager", svgFolder) +
+        btn("all-chats", "Chat History", svgChats);
 
       // Attach everything
       root.appendChild(link);
@@ -300,7 +300,7 @@
     header.innerHTML = `
         <div style="font-weight: 600; font-size: 16px; color: ${isDark ? '#ececf1' : '#202123'}; display:flex; align-items:center; gap:8px;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-            FlowDoc
+            Flow Doc
         </div>
         <div style="display:flex; gap:8px;">
            <div style="position:relative;">
@@ -2558,9 +2558,9 @@
 
          cardsToExport.forEach(data => {
             allItems.push({
-                type: 'Note Card',
-                text: data.text,
-                html: data.text.replace(/\n/g, '<br>'), // Simple converting for HTML
+                type: '', // Removed "Note Card" label
+                text: (data.text || '').replace(/<br\s*\/?>/gi, '\n'),
+                html: (data.text || '').replace(/<br\s*\/?>/gi, '\n'), // Use plain text for HTML too, pre-wrap handles it
                 x: data.x,
                 y: data.y
             });
@@ -2568,7 +2568,6 @@
          
          // Sort top-to-bottom, left-to-right
          allItems.sort((a, b) => (a.y - b.y) || (a.x - b.x));
-         
          
          const baseTitle = (document.title || "Infinite Canvas").replace(' - ChatGPT', '');
          const title = `${baseTitle} Export`;
@@ -2600,7 +2599,7 @@
              a.click();
          } else if (format === 'text') {
              let content = `Title: ${title}\nDate: ${date}\n\n`;
-             content += allItems.map(item => `[${item.type}]\n${item.text}\n`).join('\n------------------\n\n');
+             content += allItems.map(item => `${item.text}\n`).join('\n------------------\n\n');
              const blob = new Blob([content], {type: 'text/plain'});
              const url = URL.createObjectURL(blob);
              const a = document.createElement('a');
@@ -2619,7 +2618,7 @@
                     .meta { color: #888; margin-bottom: 30px; font-size: 0.9em; }
                     .card { border: 1px solid #e5e5e5; padding: 24px; margin-bottom: 24px; border-radius: 8px; background: #fff; page-break-inside: avoid; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
                     .type { font-weight: 700; color: #666; font-size: 0.85em; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
-                    .content { font-size: 16px; }
+                     .content { font-size: 16px; white-space: pre-wrap; }
                     .content img { max-width: 100%; height: auto; border-radius: 4px; }
                     pre { background: #f5f5f5; padding: 12px; border-radius: 4px; overflow-x: auto; }
                     code { font-family: 'Menlo', 'Monaco', 'Courier New', monospace; font-size: 0.9em; }
@@ -2633,7 +2632,6 @@
              allItems.forEach(item => {
                 htmlContent += `
                   <div class="card">
-                    <div class="type">${item.type}</div>
                     <div class="content">${item.html}</div>
                   </div>
                 `;
@@ -2992,7 +2990,6 @@
          
          const baseTitle = (document.title || "Infinite Canvas").replace(' - ChatGPT', '');
          const title = `${baseTitle} Export`;
-
          blocks.push({
              object: 'block',
              type: 'heading_2',
@@ -3031,10 +3028,9 @@
                        cardsInSection.forEach(card => {
                            blocks.push({
                                object: 'block',
-                               type: 'callout',
-                               callout: {
-                                   icon: { type: 'emoji', emoji: '📝' },
-                                   rich_text: [{ type: 'text', text: { content: card.text } }] 
+                               type: 'paragraph',
+                               paragraph: {
+                                    rich_text: [{ type: 'text', text: { content: (card.text || '').replace(/<br\s*\/?>/gi, '\n') } }] 
                                }
                            });
                            processedCardIds.add(card.id);
@@ -3059,10 +3055,9 @@
              manualCards.forEach(card => {
                  blocks.push({
                      object: 'block',
-                     type: 'callout',
-                     callout: {
-                         icon: { type: 'emoji', emoji: '📝' },
-                         rich_text: [{ type: 'text', text: { content: card.text } }]
+                     type: 'paragraph',
+                     paragraph: {
+                         rich_text: [{ type: 'text', text: { content: (card.text || '').replace(/<br\s*\/?>/gi, '\n') } }]
                      }
                  });
              });
@@ -5467,7 +5462,7 @@ _Italic text_ with _underscores_`;
                        
                        if (promptArea && form) {
                            // Get sticky note text
-                           const noteText = data.text || '';
+                            const noteText = (data.text || '').replace(/<br\s*\/?>/gi, '\n');
                            const noteId = data.id || Date.now().toString();
                            
                            console.log('[NavGPT] Adding context pill for:', noteText.substring(0, 30) + '...');
@@ -5692,7 +5687,7 @@ _Italic text_ with _underscores_`;
                     saveNoteBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
                         // Get text
-                        const noteText = data.text || '';
+                        const noteText = (data.text || '').replace(/<br\s*\/?>/gi, '\n');
                         if (!noteText) return;
                         
                         const newNote = {
@@ -8062,7 +8057,7 @@ _Italic text_ with _underscores_`;
                     // Build Notion blocks for saved notes
                     const buildSavedNotesBlocks = () => {
                        const blocks = [];
-                       const title = "Saved Notes Export";
+                       const title = "FlowSpace Export";
                        blocks.push({
                          object: 'block', type: 'heading_2', 
                          heading_2: { rich_text: [{ type: 'text', text: { content: title } }] }
@@ -8070,9 +8065,8 @@ _Italic text_ with _underscores_`;
 
                        selectedNotes.forEach(n => {
                             blocks.push({
-                                object: 'block', type: 'callout',
-                                callout: {
-                                    icon: { type: 'emoji', emoji: '📝' },
+                                object: 'block', type: 'paragraph',
+                                paragraph: {
                                     rich_text: [{ type: 'text', text: { content: n.text || 'Empty Note' } }]
                                 }
                             });
@@ -8095,7 +8089,6 @@ _Italic text_ with _underscores_`;
                                      });
                                  });
                             }
-                            blocks.push({ object: 'block', type: 'divider', divider: {} });
                        });
                        return blocks;
                     };
@@ -8339,12 +8332,12 @@ _Italic text_ with _underscores_`;
                          .comment { font-size: 13px; margin-bottom: 4px; border-left: 3px solid #ccc; padding-left: 8px; }
                        </style>
                        </head><body>
-                         <h1>Saved Notes Export</h1>
+                         <h1>FlowSpace Export</h1>
                      `;
                      selectedNotes.forEach(n => {
                         html += `<div class="note">
                           <div class="meta">${new Date(n.timestamp).toLocaleString()}</div>
-                          <div class="text">${n.text.replace(/\n/g, '<br>')}</div>
+                           <div class="text" style="white-space: pre-wrap;">${n.text}</div>
                         `;
                         if (n.comments && n.comments.length > 0) {
                           html += `<div class="comments"><b>Comments:</b><br>`;
