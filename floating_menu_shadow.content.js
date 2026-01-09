@@ -1735,8 +1735,126 @@
         }, 2000);
     };
 
-    // Use Capture phase to ensure we see it before propagation stops
-    document.addEventListener('mouseup', handleMouseUp, true);
+    // Keyboard Shortcuts Listener
+    document.addEventListener('keydown', (e) => {
+        // Only trigger if text is selected
+        const sel = window.getSelection();
+        const text = sel.toString().trim();
+        if (!text) return;
+
+        // Ensure selection is within assistant message (reuse logic from handleMouseUp logic implicitly by checking menu visibility or re-validating)
+        // For robustness, we'll re-validate context briefly or just allow it if menu is visible?
+        // Let's re-validate context to be safe.
+        let node = sel.anchorNode;
+        if (node && node.nodeType === 3) node = node.parentElement;
+        if (!node) return;
+        // Valid Contexts:
+        // 1. Assistant Message (.markdown, .prose, etc.)
+        // 2. Visual Canvas (.cgpt-visual-content, .cgpt-v-card, .cgpt-v-section)
+        // 3. Flow Doc / Writing Mode (#cgpt-writing-panel, .cgpt-writing-editor)
+        
+        const validContext = node.closest('.markdown, .prose, [data-message-author-role="assistant"], .agent-turn, .cgpt-visual-content, #cgpt-writing-panel, #cgpt-assistant-sidebar');
+        if (!validContext) return;
+
+        // CTRL + (No Shift/Alt) + Shortcuts
+        if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+            
+            // Sticky Note: Ctrl + Q (Quick Note)
+            if (e.key.toLowerCase() === 'q') {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                const menu = document.getElementById('cgpt-chat-selection-menu');
+                if (menu) {
+                    const btn = menu.querySelector('button[title="Create Sticky Note in Visual Canvas"]');
+                    if (btn) btn.click();
+                }
+            }
+
+            // Save Note: Ctrl + S (Save) - Overrides "Save Page As"
+            if (e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                e.stopPropagation();
+                const menu = document.getElementById('cgpt-chat-selection-menu');
+                if (menu) {
+                    const btn = menu.querySelector('button[title="Save to Notes"]');
+                    if (btn) btn.click();
+                }
+            }
+
+            // Write: Ctrl + E (Edit/Editor)
+            if (e.key.toLowerCase() === 'e') {
+                e.preventDefault();
+                e.stopPropagation();
+                const menu = document.getElementById('cgpt-chat-selection-menu');
+                if (menu) {
+                     const btn = menu.querySelector('button[title="Send to Writing Doc"]');
+                     if (btn) btn.click();
+                }
+            }
+            
+            // Chat: Ctrl + B (Bookmark Context)
+             if (e.key.toLowerCase() === 'b') {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // Logic for "Add to Context Pill"
+                const noteId = 'doc-' + Date.now();
+                const promptArea = document.querySelector('#prompt-textarea');
+                const form = document.querySelector('form');
+                
+                if (promptArea && form) {
+                     if (!window._cgptContextTexts) window._cgptContextTexts = [];
+                     window._cgptContextTexts.push({ id: noteId, text: text });
+                     
+                     let pillsContainer = form.querySelector('.cgpt-pills-container');
+                     if (!pillsContainer) {
+                         pillsContainer = document.createElement('div');
+                         pillsContainer.className = 'cgpt-pills-container';
+                         pillsContainer.style.cssText = 'display:flex; flex-wrap:wrap; padding:4px 8px;';
+                         form.insertBefore(pillsContainer, form.firstChild);
+                     }
+                     
+                     const pill = document.createElement('div');
+                     pill.className = 'cgpt-note-pill';
+                     pill.dataset.noteId = noteId;
+                     const isDark = isDarkTheme();
+                     pill.style.cssText = `display:inline-flex; align-items:center; gap:6px; background:${isDark ? '#2d2d2d' : '#e8e8e8'}; border:1px solid ${isDark ? '#555' : '#ccc'}; border-radius:16px; padding:4px 8px 4px 10px; margin:4px; max-width:200px; font-size:12px;`;
+                     
+                     pill.innerHTML = `
+                         <span>📋</span>
+                         <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:120px;">${text.substring(0, 25)}${text.length > 25 ? '...' : ''}</span>
+                         <span class="cgpt-pill-remove" style="cursor:pointer; display:flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; margin-left:2px; opacity:0.6; transition:opacity 0.2s;">
+                           <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                         </span>
+                     `;
+                     
+                     const removeBtn = pill.querySelector('.cgpt-pill-remove');
+                     removeBtn.onmouseenter = () => removeBtn.style.opacity = '1';
+                     removeBtn.onmouseleave = () => removeBtn.style.opacity = '0.6';
+                     removeBtn.onclick = (e) => {
+                         e.stopPropagation();
+                         pill.remove();
+                         window._cgptContextTexts = window._cgptContextTexts.filter(item => item.id !== noteId);
+                         const container = form.querySelector('.cgpt-pills-container');
+                         if (container && container.children.length === 0) container.remove();
+                     };
+
+                     pillsContainer.appendChild(pill);
+                     showToast('Added to Chat Context');
+                     window.getSelection().removeAllRanges();
+                     const menu = document.getElementById('cgpt-chat-selection-menu');
+                     if(menu) menu.style.display = 'none';
+                }
+            }
+        }
+    });
+
+    document.addEventListener('mouseup', handleMouseUp);
+    document.addEventListener('keyup', (e) => {
+        // Also support keyboard selection (Shift+Arrows)
+        if (e.key === 'Shift') handleMouseUp(e);
+    });
     
     document.addEventListener('mousedown', (e) => {
         if (menu && menu.style.display !== 'none') {
