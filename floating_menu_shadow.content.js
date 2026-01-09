@@ -7176,6 +7176,8 @@ _Italic text_ with _underscores_`;
               chrome.storage.local.set({ saved_labels: labels }, () => {
                 loadLabels();
                 resetInput();
+                // Reload notes to update the "Add Label" dropdowns on existing notes
+                this.loadNotesIntoOverlay(overlay, this.currentLabelFilter, this.currentSearchQuery);
               });
             } else {
               resetInput();
