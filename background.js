@@ -296,3 +296,124 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return true;
     }
 });
+
+// --- Google Docs Integration ---
+
+// Buffer replacement for browser env if needed, but we use Blob/fetch so fairly standard.
+// Helper to retry fetch on 401? For implicit flow we might just fail and ask re-auth.
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (msg.action === 'google_auth') {
+        // Implicit Grant Flow
+        // We need a Client ID. 
+        // Since we don't have one from the user, we will use a PLACEHOLDER and expect the user to fill it or providing instructions.
+        // NOTE: USER MUST REPLACE THIS CLIENT_ID
+        const CLIENT_ID = '699534424070-088kmn5c6tkm8j2smh0d181mvq2j4q1u.apps.googleusercontent.com'; 
+        const REDIRECT_URI = `https://${chrome.runtime.id}.chromiumapp.org/`;
+        const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/documents';
+        const AUTH_URL = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${CLIENT_ID}&response_type=token&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=${encodeURIComponent(SCOPES)}`;
+
+
+
+        chrome.identity.launchWebAuthFlow({
+            url: AUTH_URL,
+            interactive: true
+        }, (redirectUrl) => {
+            if (chrome.runtime.lastError || !redirectUrl) {
+                sendResponse({ success: false, error: chrome.runtime.lastError?.message || 'Auth Canceled' });
+                return;
+            }
+            
+            // Parse token from hash
+            const url = new URL(redirectUrl);
+            const params = new URLSearchParams(url.hash.substring(1)); // hash has #access_token=...
+            const token = params.get('access_token');
+            
+            if (token) {
+                sendResponse({ success: true, token });
+            } else {
+                sendResponse({ success: false, error: 'No token found' });
+            }
+        });
+        return true;
+    }
+
+    if (msg.action === 'google_search') {
+        // Search for Folders and Docs
+        // mimeType = 'application/vnd.google-apps.folder' or 'application/vnd.google-apps.document'
+        const q = "(mimeType = 'application/vnd.google-apps.folder' or mimeType = 'application/vnd.google-apps.document') and trashed = false";
+        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType,iconLink)&pageSize=100`;
+        
+        fetch(url, {
+            headers: { 'Authorization': `Bearer ${msg.token}` }
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.error) throw new Error(data.error.message);
+            sendResponse({ success: true, data: data.files });
+        })
+        .catch(err => sendResponse({ success: false, error: err.message }));
+        return true;
+    }
+
+    if (msg.action === 'google_create') {
+        // Multipart upload to create Doc from HTML
+        const metadata = {
+            name: msg.name,
+            mimeType: 'application/vnd.google-apps.document',
+            parents: msg.parentId ? [msg.parentId] : []
+        };
+        
+        const form = new FormData();
+        form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+        form.append('file', new Blob([msg.htmlContent], { type: 'text/html' }));
+
+        fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${msg.token}` },
+            body: form
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.error) throw new Error(data.error.message);
+            sendResponse({ success: true, data });
+        })
+        .catch(err => sendResponse({ success: false, error: err.message }));
+        return true;
+    }
+
+    if (msg.action === 'google_append') {
+        // Batch Update: InsertText
+        // Note: msg.text should be plain text for now, as API HTML insertion is hard (needs parsing).
+        if (!msg.docId) { sendResponse({ success: false, error: 'No docId' }); return; }
+
+        // We append to the end. But finding "end" requires reading the doc.
+        // Simplified: Insert at Index 1 (start) or use "endOfSegmentLocation"?
+        // API docs say: `endOfSegmentLocation` is valid for Body.
+        
+        const requests = [
+            {
+                insertText: {
+                    text: "\n" + msg.text + "\n",
+                    endOfSegmentLocation: { segmentId: "" } // Payload default is Body
+                }
+            }
+        ];
+
+        fetch(`https://docs.googleapis.com/v1/documents/${msg.docId}:batchUpdate`, {
+            method: 'POST',
+            headers: { 
+                'Authorization': `Bearer ${msg.token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ requests })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.error) throw new Error(data.error.message);
+            sendResponse({ success: true, data });
+        })
+        .catch(err => sendResponse({ success: false, error: err.message }));
+        return true;
+    }
+});

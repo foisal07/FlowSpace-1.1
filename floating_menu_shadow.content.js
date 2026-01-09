@@ -324,6 +324,9 @@
                     <button data-fmt="json" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
                        <span>📦</span> JSON
                     </button>
+                    <button data-fmt="google" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
+                       <span>📄</span> Google Docs
+                    </button>
                     <button data-fmt="notion" style="text-align:left; padding:12px 16px; background:none; border:none; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
                         <span class="icon">N</span> Notion
                     </button>
@@ -742,6 +745,14 @@
                      showWritingNotionPageSelectDialog(result.navgpt_notion_token, result.navgpt_notion_workspace);
                  }
              });
+        } else if (format === 'google') {
+             chrome.storage.local.get(['navgpt_google_token'], (result) => {
+                 if (!result.navgpt_google_token) {
+                     showWritingGoogleDocsConnectDialog();
+                 } else {
+                     showWritingGoogleDocsSelectDialog(result.navgpt_google_token);
+                 }
+             });
         }
     };
 
@@ -1106,10 +1117,214 @@
         };
     };
     
+    // --- Writing Google Docs Helpers ---
+    const WritingGoogleAPI = {
+         search: (token, query) => {
+             return new Promise((resolve, reject) => {
+                 chrome.runtime.sendMessage({ action: 'google_search', token, query }, (res) => {
+                     if (res && res.success) resolve(res.data);
+                     else reject(new Error(res ? res.error : 'Search failed'));
+                 });
+             });
+         },
+         createDoc: (token, parentId, name, htmlContent) => {
+             return new Promise((resolve, reject) => {
+                 chrome.runtime.sendMessage({ action: 'google_create', token, parentId, name, htmlContent }, (res) => {
+                     if (res && res.success) resolve(res.data);
+                     else reject(new Error(res ? res.error : 'Create failed'));
+                 });
+             });
+         },
+         appendContent: (token, docId, text) => {
+              return new Promise((resolve, reject) => {
+                  chrome.runtime.sendMessage({ action: 'google_append', token, docId, text }, (res) => {
+                      if (res && res.success) resolve(res.data);
+                      else reject(new Error(res ? res.error : 'Append failed'));
+                  });
+              });
+         }
+    };
+
+    const showWritingGoogleDocsConnectDialog = () => {
+        const dialog = document.createElement('div');
+        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:25010; width:320px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; text-align:center;`;
+        dialog.innerHTML = `
+            <div style="font-size:18px; font-weight:600; margin-bottom:12px;">Google Docs</div>
+            <p style="font-size:14px; color:${isDark ? '#aaa' : '#666'}; margin-bottom:24px;">Connect your Google account.</p>
+            <button id="cgpt-w-g-auth" style="width:100%; padding:10px; background:#000; color:#fff; border:none; border-radius:6px; font-weight:600; cursor:pointer; margin-bottom:12px;">Connect Google</button>
+            <button id="cgpt-w-g-cancel" style="width:100%; padding:8px; background:none; border:none; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Cancel</button>
+        `;
+        document.body.appendChild(dialog); 
+        
+        dialog.querySelector('#cgpt-w-g-cancel').onclick = () => dialog.remove();
+        dialog.querySelector('#cgpt-w-g-auth').onclick = () => {
+             const btn = dialog.querySelector('#cgpt-w-g-auth');
+             btn.innerHTML = 'Connecting...';
+             chrome.runtime.sendMessage({ action: 'google_auth' }, (response) => {
+                 if (response && response.success) {
+                     chrome.storage.local.set({
+                         navgpt_google_token: response.token
+                     }, () => {
+                         dialog.remove();
+                         showWritingGoogleDocsSelectDialog(response.token);
+                     });
+                 } else {
+                     alert('Connection failed: ' + (response ? response.error : 'Unknown'));
+                     btn.innerHTML = 'Connect Google';
+                 }
+             });
+        };
+    };
+
+    const showWritingGoogleDocsSelectDialog = (token) => {
+        const dialog = document.createElement('div');
+        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:25010; width:400px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; display:flex; flex-direction:column; max-height:80vh;`;
+        dialog.innerHTML = `
+            <div style="font-size:16px; font-weight:600; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span>Export to Google Docs</span>
+                    <button id="cgpt-w-g-reconnect" style="font-size:11px; padding:2px 6px; border:1px solid ${isDark ? '#555' : '#ddd'}; background:none; border-radius:4px; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Reconnect</button>
+                </div>
+                <button id="cgpt-w-g-close" style="background:none; border:none; cursor:pointer;">✕</button>
+            </div>
+            <p style="font-size:12px; color:${isDark ? '#aaa' : '#666'}; margin-bottom:12px;">Select a <b>Folder</b> to create a doc inside it, or a <b>Document</b> to append. <br>Or just click <b>Create New Doc</b> to save in your root Drive.</p>
+            <div id="cgpt-w-g-list" style="flex:1; overflow-y:auto; min-height:200px; display:flex; flex-direction:column; gap:4px; margin-bottom:16px;">Searching...</div>
+            
+            <div style="display:flex; justify-content:flex-end; gap: 10px;">            
+                 <button id="cgpt-w-g-create-new" style="padding:8px 16px;  color:${isDark ? '#fff' : '#333'}; border:none; border-radius:6px; font-weight:500; cursor:pointer;">Create New Doc</button>
+                 <button id="cgpt-w-g-append" disabled style="padding:8px 16px;  color:#fff; border:none;
+                 background:${isDark ? '#444' : '#eee'}; border-radius:6px; font-weight:500; cursor:pointer; opacity:0.5;">Append to Doc</button>
+            </div>
+        `;
+        document.body.appendChild(dialog);
+        
+        const list = dialog.querySelector('#cgpt-w-g-list');
+        const btnCreate = dialog.querySelector('#cgpt-w-g-create-new');
+        const btnAppend = dialog.querySelector('#cgpt-w-g-append');
+        const btnReconnect = dialog.querySelector('#cgpt-w-g-reconnect');
+        
+        // Track selection
+        let selectedId = null;
+        let selectedMime = null;
+
+        btnReconnect.onclick = () => {
+             chrome.storage.local.remove(['navgpt_google_token'], () => {
+                 dialog.remove();
+                 showWritingGoogleDocsConnectDialog();
+             });
+        };
+        
+        const loadFiles = async () => {
+            try {
+                const files = await WritingGoogleAPI.search(token);
+                list.innerHTML = '';
+                if (!files || files.length === 0) {
+                    list.innerHTML = `
+                        <div style="padding:20px; text-align:center; color:${isDark ? '#aaa' : '#666'}; font-size:13px;">
+                            No recent files found in this app.<br>
+                            Click <b>Create New Doc</b> to start.
+                        </div>`;
+                    // Ensure create is enabled even if empty
+                    return;
+                }
+                
+                files.forEach(f => {
+                    const item = document.createElement('div');
+                    item.style.cssText = `padding:10px; border-radius:6px; cursor:pointer; display:flex; align-items:center; gap:10px; font-size:13px; border:1px solid transparent;`;
+                    const isFolder = f.mimeType.includes('folder');
+                    
+                    const emoji = isFolder ? '📁' : '📄';
+
+                    item.innerHTML = `<span>${emoji}</span> <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${f.name}</span>`;
+                    item.onclick = () => {
+                        selectedId = f.id;
+                        selectedMime = f.mimeType;
+
+                        Array.from(list.children).forEach(c => c.style.background = 'none');
+                        item.style.background = isDark ? '#3b82f6' : '#bfdbfe';
+                        
+                        // Button Context Logic
+                        if (isFolder) {
+                             btnCreate.innerHTML = 'Create in Folder';
+                             btnCreate.onclick = () => createDoc(f.id);
+                             btnCreate.disabled = false;
+                             btnCreate.style.opacity = '1';
+                             
+                             btnAppend.disabled = true;
+                             btnAppend.style.opacity = '0.5';
+                        } else {
+                             btnCreate.innerHTML = 'Create New Doc'; // Reset
+                             btnCreate.onclick = () => createDoc(null); // Back to root creation default
+
+                             btnAppend.disabled = false;
+                             btnAppend.style.opacity = '1';
+                        }
+                    };
+                    list.appendChild(item);
+                });
+            } catch (e) {
+                list.innerHTML = `<div style="padding:10px; color:red;">Error: ${e.message}</div>`;
+            }
+        };
+        
+        loadFiles();
+        
+        dialog.querySelector('#cgpt-w-g-close').onclick = () => dialog.remove();
+        
+        const createDoc = async (parentId) => {
+             btnCreate.innerHTML = 'Creating...';
+             try {
+                 const title = this.writingTitle || 'Untitled';
+                 document.body.style.cursor = 'wait';
+                 
+                 const content = this.writingContent || '';
+                 const html = `<html><head><title>${title}</title></head><body><h1>${title}</h1>${content}</body></html>`;
+                 
+                 await WritingGoogleAPI.createDoc(token, parentId, title, html); // parentId null = root
+                 
+                 document.body.style.cursor = 'default';
+                 showToast('Document created successfully!');
+                 dialog.remove();
+             } catch (e) {
+                 document.body.style.cursor = 'default';
+                 alert('Error: ' + e.message);
+                 btnCreate.innerHTML = 'Create New Doc';
+             }
+        };
+
+        // Default create action (Root)
+        btnCreate.onclick = () => createDoc(null);
+
+        const appendDoc = async (docId) => {
+             // Use closed-over selectedId if argument not passed (though we usually inline the click handler)
+             const targetId = docId || selectedId;
+             if (!targetId) return;
+
+             btnAppend.innerHTML = 'Appending...';
+             try {
+                 const temp = document.createElement('div');
+                 temp.innerHTML = this.writingContent || '';
+                 const text = temp.innerText; 
+                 
+                 await WritingGoogleAPI.appendContent(token, targetId, text);
+                 showToast('Appended text successfully!');
+                 dialog.remove();
+             } catch (e) {
+                 alert('Error: ' + e.message);
+                 btnAppend.innerHTML = 'Append to Doc';
+             }
+        };
+
+        btnAppend.onclick = () => appendDoc(selectedId);
+    };
+
     // Make Notion dialogs and block builder globally accessible for saved notes export
     window.showWritingNotionConnectDialog = showWritingNotionConnectDialog;
     window.showWritingNotionPageSelectDialog = showWritingNotionPageSelectDialog;
     window.buildWritingNotionBlocks = buildWritingNotionBlocks;
+    
+    window.showWritingGoogleDocsConnectDialog = showWritingGoogleDocsConnectDialog;
+    window.showWritingGoogleDocsSelectDialog = showWritingGoogleDocsSelectDialog;
     
     // Initialize Slash Menu
     this.setupSlashMenu(editor);
@@ -2290,6 +2505,9 @@
         </div>
         
         <div id="cgpt-export-menu" style="display:none; position:absolute; top:70px; left:50%; transform:translateX(-50%); background:${isDark ? '#2d2d30' : '#fff'}; border:1px solid ${isDark ? '#444' : '#ddd'}; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.2); z-index:200; flex-direction:column; min-width:140px; overflow:hidden;">
+            <button data-fmt="gdocs" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
+               <span>📝</span> Google Docs
+            </button>
             <button data-fmt="doc" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
                <span>📄</span> Docs
             </button>
@@ -2854,6 +3072,22 @@
              return;
           }
 
+          if (format === 'gdocs') {
+              try {
+                  const notes = allItems.map(item => ({ text: item.text, chatName: 'Visual Canvas Note', timestamp: Date.now(), comments: [] }));
+                  const onSuccess = () => {};
+                  chrome.storage.local.get(['navgpt_google_token'], (res) => {
+                      if (res.navgpt_google_token) {
+                          this.showGoogleDocsExportDialog(res.navgpt_google_token, notes, 'Canvas Export - ' + new Date().toLocaleDateString(), onSuccess);
+                      } else {
+                          this.showGoogleConnect((token) => {
+                              this.showGoogleDocsExportDialog(token, notes, 'Canvas Export - ' + new Date().toLocaleDateString(), onSuccess);
+                          });
+                      }
+                  });
+              } catch (e) { console.error(e); alert(e.message); }
+              return;
+          }
           if (format === 'json') {
              const blob = new Blob([JSON.stringify(allItems, null, 2)], {type: 'application/json'});
              const url = URL.createObjectURL(blob);
@@ -7678,6 +7912,204 @@ _Italic text_ with _underscores_`;
       this.loadNotesIntoOverlay(overlay);
     }
 
+    simpleMarkdownToHtml(text) {
+         if (!text) return '';
+         return text
+             .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+             .replace(/```([\s\S]*?)```/g, '<pre style="background:#f5f5f5;padding:10px;border-radius:4px;white-space:pre-wrap;">$1</pre>')
+             .replace(/`([^`]+)`/g, '<code style="background:#f5f5f5;padding:2px 4px;border-radius:3px;font-family:monospace;">$1</code>')
+             .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+             .replace(/\*([^*]+)\*/g, '<i>$1</i>')
+             .replace(/^### (.*$)/gm, '<h3>$1</h3>')
+             .replace(/^## (.*$)/gm, '<h2>$1</h2>')
+             .replace(/^# (.*$)/gm, '<h1>$1</h1>')
+             .replace(/^\s*-\s+(.*$)/gm, '<li>$1</li>')
+             .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
+             .replace(/\n/g, '<br>');
+    }
+
+    showGoogleDocsExportDialog(token, notes, defaultTitle, onSuccess) {
+         const isDark = document.documentElement.classList.contains('dark');
+         const dialog = document.createElement('div');
+         dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:2147483647; width:400px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; display:flex; flex-direction:column; max-height:80vh; color:${isDark ? '#eee' : '#333'};`;
+         
+         const name = defaultTitle || ('Export - ' + new Date().toLocaleDateString());
+         
+         dialog.innerHTML = `
+            <div style="font-size:16px; font-weight:600; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span>Export to Google Docs</span>
+                    <button id="cgpt-gd-reconnect" style="font-size:11px; padding:2px 6px; border:1px solid ${isDark ? '#555' : '#ddd'}; background:none; border-radius:4px; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;">Reconnect</button>
+                </div>
+                <button id="cgpt-gd-close" style="background:none; border:none; cursor:pointer; color:inherit; font-size:20px;">&times;</button>
+            </div>
+            
+            <input type="text" id="cgpt-gd-name" value="${name}" placeholder="Document Title" style="width:100%; padding:8px; border-radius:6px; border:1px solid ${isDark ? '#444' : '#ddd'}; background:${isDark ? '#3a3a3a' : '#f5f5f5'}; color:inherit; font-size:13px; margin-bottom:12px;">
+
+            <p style="font-size:12px; color:${isDark ? '#aaa' : '#666'}; margin-bottom:12px;">Select a <b>Folder</b> to create inside, or a <b>Document</b> to append. <br>Or just click <b>Create New Doc</b> to save in root.</p>
+            
+            <div id="cgpt-gd-list" style="flex:1; overflow-y:auto; min-height:200px; display:flex; flex-direction:column; gap:4px; margin-bottom:16px;">
+                <div style="padding:10px; text-align:center;">Loading...</div>
+            </div>
+            
+            <div style="display:flex; justify-content:flex-end; gap:10px;">
+                <button id="cgpt-gd-create" style="padding:8px 16px; background:#10a37f; color:#fff; border:none; border-radius:6px; font-weight:500; cursor:pointer;">Create New Doc</button>
+                <button id="cgpt-gd-append" disabled style="padding:8px 16px; background:${isDark ? '#444' : '#eee'}; color:${isDark ? '#aaa' : '#888'}; border:none; border-radius:6px; font-weight:500; cursor:not-allowed;">Append to Doc</button>
+            </div>
+         `;
+         document.body.appendChild(dialog);
+         
+         const btnClose = dialog.querySelector('#cgpt-gd-close');
+         const btnCreate = dialog.querySelector('#cgpt-gd-create');
+         const btnAppend = dialog.querySelector('#cgpt-gd-append');
+         const btnReconnect = dialog.querySelector('#cgpt-gd-reconnect');
+         const inputName = dialog.querySelector('#cgpt-gd-name');
+         const list = dialog.querySelector('#cgpt-gd-list');
+         
+         btnClose.onclick = () => dialog.remove();
+         
+         btnReconnect.onclick = () => {
+             chrome.storage.local.remove(['navgpt_google_token'], () => {
+                 dialog.remove();
+                 this.showGoogleConnect((newToken) => {
+                      this.showGoogleDocsExportDialog(newToken, notes, defaultTitle, onSuccess);
+                 });
+             });
+         };
+         
+         // Helpers
+         const buildHTML = () => {
+            let html = `<h1>${inputName.value}</h1>`;
+            notes.forEach(n => {
+                html += `<hr><h3>${n.chatName || 'Note'}</h3>`;
+                html += `<p style="color:#666; font-size:0.8em; margin-bottom:10px;">${new Date(n.timestamp).toLocaleString()}</p>`;
+                html += `<div style="margin-bottom:20px;">${this.simpleMarkdownToHtml(n.text)}</div>`;
+                if (n.comments && n.comments.length > 0) {
+                    html += `<div style="background:#f9f9f9; padding:10px; border-left:3px solid #ccc; margin-top:10px;"><b>Comments:</b><ul>`;
+                    n.comments.forEach(c => html += `<li>${(c || '').replace(/</g, "&lt;")}</li>`);
+                    html += `</ul></div>`;
+                }
+            });
+            return html;
+         };
+         
+         const buildPlainText = () => {
+            let txt = '';
+            notes.forEach(n => {
+                txt += `\n\n-------------------\n`;
+                txt += `${n.chatName || 'Note'} (${new Date(n.timestamp).toLocaleString()})\n\n`;
+                txt += n.text + '\n';
+                if (n.comments && n.comments.length > 0) {
+                    txt += '\nComments:\n' + n.comments.map(c => '- ' + c).join('\n');
+                }
+            });
+            return txt;
+         };
+         
+         // Load Files
+         chrome.runtime.sendMessage({ action: 'google_search', token }, (res) => {
+             if (res && res.success && res.data) {
+                 const files = res.data;
+                 list.innerHTML = '';
+                 if (files.length === 0) {
+                     list.innerHTML = `<div style="padding:20px; text-align:center; color:${isDark ? '#aaa' : '#666'}; font-size:13px;">No recent files found.<br>Click <b>Create New Doc</b> to start.</div>`;
+                 }
+                 files.forEach(f => {
+                     const item = document.createElement('div');
+                     item.style.cssText = 'padding:10px; border-radius:6px; cursor:pointer; display:flex; align-items:center; gap:10px; font-size:13px; border:1px solid transparent;';
+                     const isFolder = f.mimeType.includes('folder');
+                     item.innerHTML = `<span>${isFolder ? '📁' : '📄'}</span> <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${f.name}</span>`;
+                     item.onclick = () => {
+                         Array.from(list.children).forEach(c => c.style.background = 'none');
+                         item.style.background = isDark ? '#3b82f6' : '#bfdbfe';
+                         if (isFolder) {
+                             btnCreate.innerHTML = 'Create in Folder';
+                             btnCreate.onclick = () => createDoc(f.id);
+                             btnAppend.disabled = true;
+                             btnAppend.style.background = isDark ? '#444' : '#eee';
+                             btnAppend.style.color = isDark ? '#aaa' : '#888';
+                             btnAppend.style.cursor = 'not-allowed';
+                         } else {
+                             btnCreate.innerHTML = 'Create New Doc';
+                             btnCreate.onclick = () => createDoc(null);
+                             btnAppend.disabled = false;
+                             btnAppend.style.background = isDark ? '#444' : '#333';
+                             btnAppend.style.color = '#fff';
+                             btnAppend.style.cursor = 'pointer';
+                             btnAppend.onclick = () => appendDoc(f.id);
+                         }
+                     };
+                     list.appendChild(item);
+                 });
+             } else {
+                 list.innerHTML = '<div style="padding:10px; text-align:center; color:red;">Error loading files</div>';
+             }
+         });
+         
+         const createDoc = (parentId) => {
+             btnCreate.innerText = 'Creating...';
+             chrome.runtime.sendMessage({ 
+                 action: 'google_create', token, name: inputName.value, htmlContent: `<html><body>${buildHTML()}</body></html>`, parentId
+             }, (res) => {
+                 if (res && res.success) {
+                     dialog.remove();
+                     this.showToast('Document created successfully!');
+                     if (onSuccess) onSuccess();
+                 } else {
+                     btnCreate.innerText = 'Create New Doc';
+                     alert('Error: ' + (res?.error || 'Unknown'));
+                 }
+             });
+         };
+         
+         const appendDoc = (docId) => {
+             btnAppend.innerText = 'Appending...';
+             chrome.runtime.sendMessage({
+                 action: 'google_append', token, docId, text: buildPlainText()
+             }, (res) => {
+                 if (res && res.success) {
+                     dialog.remove();
+                     this.showToast('Appended successfully!');
+                     if (onSuccess) onSuccess();
+                 } else {
+                     btnAppend.innerText = 'Append';
+                     alert('Error: ' + (res?.error || 'Unknown'));
+                 }
+             });
+         };
+         
+         btnCreate.onclick = () => createDoc(null);
+    }
+
+    showGoogleConnect(onSuccess) {
+        const isDark = document.documentElement.classList.contains('dark');
+        const dialog = document.createElement('div');
+        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:2147483647; width:300px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; text-align:center; color:${isDark ? '#eee' : '#333'};`;
+        dialog.innerHTML = `
+            <div style="font-size:18px; font-weight:600; margin-bottom:12px;">Google Docs</div>
+            <p style="font-size:14px; opacity:0.8; margin-bottom:24px;">Connect your Google account to export notes.</p>
+            <button id="cgpt-gd-auth" style="width:100%; padding:10px; background:#10a37f; color:#fff; border:none; border-radius:6px; font-weight:600; cursor:pointer; margin-bottom:12px;">Connect Google</button>
+            <button id="cgpt-gd-cancel" style="width:100%; padding:8px; background:none; border:none; color:inherit; opacity:0.6; cursor:pointer;">Cancel</button>
+        `;
+        document.body.appendChild(dialog);
+        dialog.querySelector('#cgpt-gd-cancel').onclick = () => dialog.remove();
+        dialog.querySelector('#cgpt-gd-auth').onclick = () => {
+            const btn = dialog.querySelector('#cgpt-gd-auth');
+            btn.innerText = 'Connecting...';
+            chrome.runtime.sendMessage({ action: 'google_auth' }, (res) => {
+                if (res && res.success && res.token) {
+                    chrome.storage.local.set({ navgpt_google_token: res.token }, () => {
+                        dialog.remove();
+                        if (onSuccess) onSuccess(res.token);
+                    });
+                } else {
+                    btn.innerText = 'Connect Google';
+                    alert('Auth failed: ' + (res?.error || 'Unknown'));
+                }
+            });
+        };
+    }
+
     loadNotesIntoOverlay(overlay, filterLabel = null, searchQuery = '') {
       // Initialize selection if not present
       if (!this.selectedIndices) this.selectedIndices = new Set();
@@ -8598,19 +9030,21 @@ _Italic text_ with _underscores_`;
                         }
                     });
                 } else if (type === 'gdocs') {
-                   const textToCopy = selectedNotes.map(formatNote).join('\n\n---\n\n');
-                   navigator.clipboard.writeText(textToCopy).then(() => {
-                      const originalText = fab.querySelector('.fab-text').textContent;
-                      fab.querySelector('.fab-text').textContent = 'Opening Google Docs...';
-                      chrome.runtime.sendMessage({ action: 'open_google_doc_and_paste', text: textToCopy });
-                      setTimeout(() => {
-                         this.selectedIndices.clear();
-                         fab.querySelector('.fab-text').textContent = originalText;
-                         this.loadNotesIntoOverlay(overlay, this.currentLabelFilter, this.currentSearchQuery);
-                      }, 1000);
-                   });
-                } else if (type === 'text') {
-                   const content = selectedNotes.map(formatNote).join('\n\n----------------------------------------\n\n');
+                    const onSuccess = () => {
+                        this.selectedIndices.clear();
+                        this.loadNotesIntoOverlay(overlay, this.currentLabelFilter, this.currentSearchQuery);
+                    };
+                    
+                    chrome.storage.local.get(['navgpt_google_token'], (res) => {
+                        if (res.navgpt_google_token) {
+                            this.showGoogleDocsExportDialog(res.navgpt_google_token, selectedNotes, 'Saved Notes - ' + new Date().toLocaleDateString(), onSuccess);
+                        } else {
+                            this.showGoogleConnect((token) => {
+                                this.showGoogleDocsExportDialog(token, selectedNotes, 'Saved Notes - ' + new Date().toLocaleDateString(), onSuccess);
+                            });
+                        }
+                    });
+                } else if (type === 'text') {                   const content = selectedNotes.map(formatNote).join('\n\n----------------------------------------\n\n');
                    this.downloadFile(content, 'saved_notes.txt', 'text/plain');
                    this.selectedIndices.clear();
                    this.loadNotesIntoOverlay(overlay, this.currentLabelFilter, this.currentSearchQuery);
