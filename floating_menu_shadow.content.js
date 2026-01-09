@@ -2660,44 +2660,47 @@
          
          // 2. Manual Sticky Notes (Only these are exported)
          // Filter by selected sections if any are selected
-         let cardsToExport = manualCards;
-         
-         // Get all selected sections
-         const selectedSections = sections.filter(s => selectedSectionIds.has(s.id));
+          let cardsToExport = manualCards;
 
-         if (selectedSections.length > 0) {
-             // Export cards from ALL selected sections
-             cardsToExport = manualCards.filter(data => {
-                 // Check if card is in ANY of the selected sections
-                 return selectedSections.some(selectedSection => {
-                     const sX = selectedSection.x;
-                     const sY = selectedSection.y;
-                     const sW = selectedSection.width;
-                     const sH = selectedSection.height;
-                     
-                     // Check containment (center point or strict?)
-                     // Using approximation for dimensions if element not found
-                     const cardEl = content.querySelector(`[data-manual-id="${data.id}"]`);
-                     
-                     // Default dimensions if not rendered
-                     let cW = 240, cH = 100;
-                     
-                     if (data.type === 'sticky') {
-                         cW = 240; cH = 240;
-                     } else if (cardEl) {
-                         cW = cardEl.offsetWidth;
-                         cH = cardEl.offsetHeight;
-                     }
-                     
-                     const cx = data.x + cW / 2;
-                     const cy = data.y + cH / 2;
-                     
-                     return cx >= sX && cx <= (sX + sW) && cy >= sY && cy <= (sY + sH);
-                 });
-             });
-             
-             
-         }
+          if (typeof selectedManualIds !== 'undefined' && selectedManualIds.size > 0) {
+               // Export only explicitly selected cards
+               cardsToExport = manualCards.filter(c => selectedManualIds.has(c.id));
+          } else {
+               // Fallback: Check if any sections are selected
+               const selectedSections = sections.filter(s => selectedSectionIds.has(s.id));
+
+               if (selectedSections.length > 0) {
+                   // Export cards from ALL selected sections
+                   cardsToExport = manualCards.filter(data => {
+                       // Check if card is in ANY of the selected sections
+                       return selectedSections.some(selectedSection => {
+                           const sX = selectedSection.x;
+                           const sY = selectedSection.y;
+                           const sW = selectedSection.width;
+                           const sH = selectedSection.height;
+                           
+                           // Check containment (center point or strict?)
+                           // Using approximation for dimensions if element not found
+                           const cardEl = content.querySelector(`[data-manual-id="${data.id}"]`);
+                           
+                           // Default dimensions if not rendered
+                           let cW = 240, cH = 100;
+                           
+                           if (data.type === 'sticky') {
+                               cW = 240; cH = 240;
+                           } else if (cardEl) {
+                               cW = cardEl.offsetWidth;
+                               cH = cardEl.offsetHeight;
+                           }
+                           
+                           const cx = data.x + cW / 2;
+                           const cy = data.y + cH / 2;
+                           
+                           return cx >= sX && cx <= (sX + sW) && cy >= sY && cy <= (sY + sH);
+                       });
+                   });
+               }
+          }
 
          cardsToExport.forEach(data => {
             allItems.push({
