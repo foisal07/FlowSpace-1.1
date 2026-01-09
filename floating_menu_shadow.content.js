@@ -9630,6 +9630,17 @@ _Italic text_ with _underscores_`;
       document.addEventListener("navgpt:sidebar-opened", () => {
         this.suppressShow = false;
         this.hide();
+        
+        // Resize main chat window to 80%
+        const main = document.querySelector('main');
+        if (main) {
+            // Check if we need to adjust parent wrapper for centering or just main
+            main.style.transition = 'max-width 0.3s ease';
+            main.style.maxWidth = '80%';
+            // main.style.margin = '0 auto'; // Optional: Center it? User said "resize to 80%" - implies shrinking to make room.
+            // Assuming TOC is on the right, we want space on the right. 
+            // Default alignment is usually left or stretch. Max-width 80% leaves space.
+        }
       });
       document.addEventListener("navgpt:sidebar-closed", () => {
         this.suppressShow = false;
@@ -9637,6 +9648,12 @@ _Italic text_ with _underscores_`;
         this.show();
         // Retry shortly in case closing animation reflows affect our bar
         setTimeout(() => this.show(), 80);
+        
+        // Reset main chat window
+        const main = document.querySelector('main');
+        if (main) {
+            main.style.maxWidth = '';
+        }
       });
     }
 
