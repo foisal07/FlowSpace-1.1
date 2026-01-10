@@ -7563,6 +7563,7 @@ _Italic text_ with _underscores_`;
       const showCustomDialog = (opts) => {
         const dialog = document.createElement('div');
         dialog.className = 'cgpt-confirm-dialog-overlay';
+        dialog.style.cssText = 'z-index: 26000 !important; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center;';
         const isPrompt = opts.type === 'prompt';
         
         dialog.innerHTML = `
