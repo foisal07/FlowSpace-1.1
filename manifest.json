@@ -23,6 +23,7 @@
         "*://*.chatgpt.com/*"
       ],
       "js": [
+        "src/utils/html2canvas.min.js",
         "toc.content.js",
         "chat_bookmark.content.js",
         "floating_menu_shadow.content.js",
