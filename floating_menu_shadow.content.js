@@ -1632,6 +1632,143 @@
           }
       });
   }
+    showSaveContextPopup(rect, text) {
+        let popup = document.getElementById('cgpt-save-context-popup');
+        if (popup) popup.remove();
+
+        popup = document.createElement('div');
+        popup.id = 'cgpt-save-context-popup';
+        const isDark = document.documentElement.classList.contains('dark');
+        
+        popup.style.cssText = `
+            position: fixed;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            background: ${isDark ? '#2d2d2d' : '#ffffff'};
+            border: 1px solid ${isDark ? '#444' : '#ddd'};
+            border-radius: 8px;
+            padding: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+            z-index: 2147483647;
+            width: 260px;
+            font-family: -apple-system, sans-serif;
+            animation: fadeIn 0.1s ease;
+        `;
+        
+        // Add style for fadeIn
+        if (!document.getElementById('cgpt-popup-style')) {
+             const s = document.createElement('style');
+             s.id = 'cgpt-popup-style';
+             s.textContent = `@keyframes fadeIn { from { opacity:0; transform:translateY(-5px); } to { opacity:1; transform:translateY(0); } }`;
+             document.head.appendChild(s);
+        }
+
+        popup.innerHTML = `
+            <textarea placeholder="Add optional context/comment..." style="
+                width: 100%;
+                height: 50px;
+                padding: 6px;
+                border-radius: 6px;
+                border: 1px solid ${isDark ? '#555' : '#ccc'};
+                background: ${isDark ? '#383838' : '#fff'};
+                color: ${isDark ? '#fff' : '#333'};
+                font-size: 13px;
+                resize: none;
+                font-family: inherit;
+                outline: none;
+            "></textarea>
+            <div style="display:flex; justify-content:flex-end; gap:6px;">
+                <button id="cgpt-ctx-cancel" style="
+                    padding: 4px 10px;
+                    border-radius: 4px;
+                    border: 1px solid ${isDark ? '#555' : '#ddd'};
+                    background: transparent;
+                    color: ${isDark ? '#aaa' : '#666'};
+                    font-size: 11px;
+                    cursor: pointer;
+                ">Cancel</button>
+                <button id="cgpt-ctx-save" style="
+                    padding: 4px 10px;
+                    border-radius: 4px;
+                    border: none;
+                    background: #10a37f;
+                    color: white;
+                    font-size: 11px;
+                    font-weight: 500;
+                    cursor: pointer;
+                ">Save</button>
+            </div>
+        `;
+
+        document.body.appendChild(popup);
+
+        // Position
+        const top = rect.bottom + 10;
+        const left = rect.left;
+        
+        // Boundary checks
+        popup.style.top = `${Math.min(top, window.innerHeight - 200)}px`;
+        popup.style.left = `${Math.min(left, window.innerWidth - 300)}px`;
+
+        const textarea = popup.querySelector('textarea');
+        textarea.focus();
+
+        // Handlers
+        const close = () => {
+            popup.remove();
+            document.removeEventListener('mousedown', checkClickOutside);
+        };
+
+        const save = () => {
+            const comment = textarea.value.trim();
+            const comments = comment ? [comment] : [];
+            
+            chrome.storage.local.get({ saved_notes: [] }, (res) => {
+                 const notes = res.saved_notes;
+                 const newNote = {
+                     id: Date.now().toString(),
+                     text: text,
+                     chatName: document.title,
+                     url: window.location.href,
+                     timestamp: new Date().toISOString(),
+                     labels: [], 
+                     pinned: false, 
+                     comments: comments
+                 };
+                 notes.unshift(newNote);
+                 chrome.storage.local.set({ saved_notes: notes }, () => {
+                     this.showToast('Saved to notes');
+                     close();
+                     // Also close selection menu
+                     const menu = document.getElementById('cgpt-chat-selection-menu');
+                     if(menu) menu.style.display = 'none';
+                     window.getSelection().removeAllRanges();
+                 });
+             });
+        };
+
+        popup.querySelector('#cgpt-ctx-cancel').onclick = close;
+        popup.querySelector('#cgpt-ctx-save').onclick = save;
+        
+        textarea.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                save();
+            }
+            if (e.key === 'Escape') close();
+        });
+
+        const checkClickOutside = (e) => {
+            if (!popup.contains(e.target)) {
+                close();
+            }
+        };
+        
+        // Delay adding listener to prevent immediate close if generated by click
+        setTimeout(() => document.addEventListener('mousedown', checkClickOutside), 100);
+    }
+
 
   setupSelectionMenu() {
     let menu = null;
@@ -1810,23 +1947,9 @@
              const selText = finalText;
              if (!selText) return;
              
-             chrome.storage.local.get({ saved_notes: [] }, (res) => {
-                 const notes = res.saved_notes;
-                 const newNote = {
-                     id: Date.now().toString(),
-                     text: selText,
-                     chatName: document.title,
-                     url: window.location.href,
-                     timestamp: new Date().toISOString(),
-                     labels: [], pinned: false, comments: []
-                 };
-                 notes.unshift(newNote);
-                 chrome.storage.local.set({ saved_notes: notes }, () => {
-                     showToast('Saved to notes');
-                     menu.style.display = 'none';
-                     window.getSelection().removeAllRanges();
-                 });
-             });
+             // Get menu rect for positioning
+             const menuRect = menu.getBoundingClientRect();
+             this.showSaveContextPopup(menuRect, selText);
           };
 
           menu.appendChild(sendBtn);
