@@ -325,10 +325,10 @@
                        <span>📦</span> JSON
                     </button>
                     <button data-fmt="google" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
-                       <span>📄</span> Google Docs
+                       <svg viewBox="0 0 24 24" fill="currentColor" style="width:20px; height:20px;"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.8 0-8.6-3.893-8.6-8.72s3.8-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .533 5.333.533 12S5.867 24 12.48 24c3.44 0 6.013-1.133 8.053-3.24 2.08-2.08 2.76-5.013 2.76-7.44 0-.733-.053-1.44-.16-2.133h-10.653z"/></svg> Google Docs
                     </button>
                     <button data-fmt="notion" style="text-align:left; padding:12px 16px; background:none; border:none; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
-                        <span class="icon">N</span> Notion
+                        <svg viewBox="0 0 24 24" style="width:20px; height:20px;" fill="currentColor"><path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047.28.047.606v14.178c0 1.492 0 3.451-2.988 3.358-.746.046-1.026-.047-2.196-.466L3.292 20.065c-.28 0-.513-.746-.513-1.026V4.442c0-.327.28-.653 1.68-.234zm2.848 10.352L14.722 6.54v8.16l-7.415 8.02V14.56zm10.729 4.57V8.59l-2.614 2.146v8.438l2.614-1.26v.933z"/></svg> Notion
                     </button>
                </div>
            </div>
@@ -2639,7 +2639,7 @@
         
         <div id="cgpt-export-menu" style="display:none; position:absolute; top:70px; left:50%; transform:translateX(-50%); background:${isDark ? '#2d2d30' : '#fff'}; border:1px solid ${isDark ? '#444' : '#ddd'}; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.2); z-index:200; flex-direction:column; min-width:140px; overflow:hidden;">
             <button data-fmt="gdocs" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
-               <span>📝</span> Google Docs
+               <svg viewBox="0 0 24 24" fill="currentColor" style="width:20px; height:20px;"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.8 0-8.6-3.893-8.6-8.72s3.8-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .533 5.333.533 12S5.867 24 12.48 24c3.44 0 6.013-1.133 8.053-3.24 2.08-2.08 2.76-5.013 2.76-7.44 0-.733-.053-1.44-.16-2.133h-10.653z"/></svg> Google Docs
             </button>
             <button data-fmt="doc" style="text-align:left; padding:12px 16px; background:none; border:none; border-bottom:1px solid ${isDark ? '#444' : '#eee'}; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
                <span>📄</span> Docs
@@ -2657,7 +2657,7 @@
                <span>🖼️</span> Image (PNG)
             </button>
             <button data-fmt="notion" style="text-align:left; padding:12px 16px; background:none; border:none; color:inherit; cursor:pointer; font-size:14px; width:100%; display:flex; align-items:center; gap:8px;">
-                <span class="icon">N</span> Notion
+                <svg viewBox="0 0 24 24" style="width:20px; height:20px;" fill="currentColor"><path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047.28.047.606v14.178c0 1.492 0 3.451-2.988 3.358-.746.046-1.026-.047-2.196-.466L3.292 20.065c-.28 0-.513-.746-.513-1.026V4.442c0-.327.28-.653 1.68-.234zm2.848 10.352L14.722 6.54v8.16l-7.415 8.02V14.56zm10.729 4.57V8.59l-2.614 2.146v8.438l2.614-1.26v.933z"/></svg> Notion
             </button>
         </div>
 
@@ -4258,22 +4258,25 @@
       const promptHeader = overlay.querySelector('.cgpt-v-prompt-header');
 
       let isPromptListExpanded = false;
-      promptHeader.addEventListener('click', () => {
-          const sidebar = overlay.querySelector('#cgpt-assistant-sidebar');
-          const isSidebarOpen = sidebar && sidebar.style.display !== 'none';
+
+      // Function to set state
+      const setPromptListState = (expand) => {
+          if (expand === isPromptListExpanded) return;
           
-          if (isSidebarOpen) {
-              sidebar.style.display = 'none';
-              isPromptListExpanded = true;
-          } else {
-              isPromptListExpanded = !isPromptListExpanded;
+          isPromptListExpanded = expand;
+          
+          // If expanding, close other sidebars
+          if (isPromptListExpanded) {
+              const sidebar = overlay.querySelector('#cgpt-assistant-sidebar');
+              if (sidebar) sidebar.style.display = 'none';
           }
+
           if (isPromptListExpanded) {
               promptListContainer.style.width = '300px';
               promptListContainer.style.height = 'auto'; 
               promptListContainer.style.maxHeight = 'var(--prompt-max-height, calc(100vh - 100px))';
               promptListContainer.querySelector('.cgpt-v-prompt-header').style.justifyContent = 'flex-start';
-              promptListContainer.querySelector('.cgpt-v-prompt-header').style.padding = '10px'; /* Restore padding */
+              promptListContainer.querySelector('.cgpt-v-prompt-header').style.padding = '10px'; 
               promptListContainer.querySelector('.cgpt-v-prompt-header').style.borderBottom = `1px solid ${isDark ? '#444' : '#eee'}`;
               promptListContainer.querySelector('.cgpt-v-prompt-header span').style.display = 'block';
               promptListContainer.querySelector('.cgpt-v-prompt-header span').style.opacity = '1';
@@ -4281,19 +4284,38 @@
               setTimeout(() => promptListItems.style.opacity = '1', 50);
           } else {
               promptListContainer.style.width = '32px';
-              promptListContainer.style.height = '32px'; /* Match close button 32px */
+              promptListContainer.style.height = '32px'; 
               promptListContainer.style.maxHeight = 'none'; 
-              promptListContainer.querySelector('.cgpt-v-prompt-header').style.justifyContent = 'center'; /* Center icon */
+              promptListContainer.querySelector('.cgpt-v-prompt-header').style.justifyContent = 'center'; 
               promptListContainer.querySelector('.cgpt-v-prompt-header').style.padding = '0';
-              promptListContainer.querySelector('.cgpt-v-prompt-header').style.borderBottom = 'none'; /* Remove border when collapsed */
-              promptListContainer.querySelector('.cgpt-v-prompt-header span').style.display = 'none'; /* Completely remove text space */
+              promptListContainer.querySelector('.cgpt-v-prompt-header').style.borderBottom = 'none'; 
+              promptListContainer.querySelector('.cgpt-v-prompt-header span').style.display = 'none'; 
               promptListContainer.querySelector('.cgpt-v-prompt-header span').style.opacity = '0';
               promptListItems.style.opacity = '0';
               promptListItems.style.display = 'none';
           }
-          // Ensure overlay stays at full width
           updateLayout();
-       });
+      };
+
+      // Click to Toggle (Close if open, Open if closed)
+      promptHeader.addEventListener('click', (e) => {
+          e.stopPropagation(); 
+          setPromptListState(!isPromptListExpanded);
+      });
+      
+      // Hover to Open
+      promptListContainer.addEventListener('mouseenter', () => {
+          if (!isPromptListExpanded) {
+              setPromptListState(true);
+          }
+      });
+
+      // Hover Out to Close
+      promptListContainer.addEventListener('mouseleave', () => {
+          if (isPromptListExpanded) {
+              setPromptListState(false);
+          }
+      });
        
        const stopProp = (e) => {
            // If we are in any placement mode, allow event to propagate inside viewport but NOT to outside (chat input)
@@ -9126,11 +9148,11 @@ _Italic text_ with _underscores_`;
           exportMenu.className = 'cgpt-export-menu';
           exportMenu.innerHTML = `
             <div class="cgpt-export-item" data-type="notion">
-              <span class="icon" style="font-weight:700; font-size:14px; width:24px; text-align:center;">N</span>
+              <svg viewBox="0 0 24 24" style="width:20px; height:20px;" fill="currentColor"><path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047.28.047.606v14.178c0 1.492 0 3.451-2.988 3.358-.746.046-1.026-.047-2.196-.466L3.292 20.065c-.28 0-.513-.746-.513-1.026V4.442c0-.327.28-.653 1.68-.234zm2.848 10.352L14.722 6.54v8.16l-7.415 8.02V14.56zm10.729 4.57V8.59l-2.614 2.146v8.438l2.614-1.26v.933z"/></svg>
               Notion
             </div>
             <div class="cgpt-export-item" data-type="gdocs">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+              <svg viewBox="0 0 24 24" fill="currentColor" style="width:20px; height:20px;"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.8 0-8.6-3.893-8.6-8.72s3.8-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .533 5.333.533 12S5.867 24 12.48 24c3.44 0 6.013-1.133 8.053-3.24 2.08-2.08 2.76-5.013 2.76-7.44 0-.733-.053-1.44-.16-2.133h-10.653z"/></svg>
               Google Docs
             </div>
             <div class="cgpt-export-item" data-type="pdf">
