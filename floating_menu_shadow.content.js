@@ -1632,7 +1632,7 @@
           }
       });
   }
-    showSaveContextPopup(rect, text) {
+    showSaveContextPopup(rect, text, messageId) {
         let popup = document.getElementById('cgpt-save-context-popup');
         if (popup) popup.remove();
 
@@ -1734,7 +1734,8 @@
                      timestamp: new Date().toISOString(),
                      labels: [], 
                      pinned: false, 
-                     comments: comments
+                     comments: comments,
+                     messageId: messageId || null
                  };
                  notes.unshift(newNote);
                  chrome.storage.local.set({ saved_notes: notes }, () => {
@@ -1949,7 +1950,16 @@
              
              // Get menu rect for positioning
              const menuRect = menu.getBoundingClientRect();
-             this.showSaveContextPopup(menuRect, selText);
+             
+             // Capture messageId
+             let messageId = null;
+             const anchor = window.getSelection().anchorNode;
+             if (anchor) {
+                 const msgEl = anchor.parentElement ? anchor.parentElement.closest('[data-message-id]') : null;
+                 if (msgEl) messageId = msgEl.getAttribute('data-message-id');
+             }
+
+             this.showSaveContextPopup(menuRect, selText, messageId);
           };
 
           menu.appendChild(sendBtn);
@@ -8457,6 +8467,48 @@ _Italic text_ with _underscores_`;
             }
             // Add cursor pointer if URL exists
             if (note.url) item.style.cursor = 'pointer';
+            
+            // NAVIGATION: Click to go to chat and scroll to message
+            item.onclick = (e) => {
+                 // Ignore if clicking action buttons or checkbox
+                 if (e.target.closest('button') || e.target.closest('.cgpt-note-select') || e.target.closest('input')) return;
+                 
+                 if (note.url) {
+                       const curUrl = window.location.href.split('#')[0];
+                       const noteUrl = note.url.split('#')[0];
+                       
+                       if (curUrl === noteUrl || curUrl.includes(noteUrl) || noteUrl.includes(curUrl)) {
+                             // Already on page, try to scroll
+                             if (note.messageId) {
+                                  const el = document.querySelector(`[data-message-id="${note.messageId}"]`);
+                                  if (el) {
+                                       el.scrollIntoView({behavior: 'smooth', block: 'center'});
+                                       el.style.transition = 'background 0.5s';
+                                       const oldBg = el.style.background;
+                                       el.style.background = 'rgba(16, 163, 127, 0.1)';
+                                       setTimeout(() => el.style.background = oldBg, 2000);
+                                  } else {
+                                      this.showToast('Message not found in current view');
+                                  }
+                             }
+                             // Hide overlay
+                             const overlay = document.getElementById('cgpt-notes-overlay');
+                             if(overlay) {
+                                 overlay.style.opacity = '0';
+                                 setTimeout(() => overlay.style.display = 'none', 300);
+                             }
+                       } else {
+                             // Navigate
+                             if (note.messageId) {
+                                  chrome.storage.local.set({ 'cgpt_pending_scroll': note.messageId }, () => {
+                                      window.location.href = note.url;
+                                  });
+                             } else {
+                                 window.location.href = note.url;
+                             }
+                       }
+                 }
+            };
             
             const pinIcon = note.pinned 
               ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17z"></path></svg>` 
