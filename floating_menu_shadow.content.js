@@ -24,6 +24,21 @@
       this.setupTextSelectionMenu();
       // Initialize Notion dialogs for saved notes export
       this.initializeNotionDialogs();
+      this.injectGlobalStyles();
+    }
+
+    injectGlobalStyles() {
+      const style = document.createElement('style');
+      style.id = 'cgpt-global-overrides';
+      style.textContent = `
+        /* Ensure ChatGPT/Radix popovers (Attach menu, Model switcher) appear above Visual Canvas (z=21000) */
+        [data-radix-popper-content-wrapper], 
+        [role="menu"],
+        .popover {
+          z-index: 2147483647 !important;
+        }
+      `;
+      document.head.appendChild(style);
     }
 
     // ---------- Shadow host & UI ----------
