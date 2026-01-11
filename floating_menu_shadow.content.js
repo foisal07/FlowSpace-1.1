@@ -2131,8 +2131,8 @@
                 }
             }
             
-            // Chat: Ctrl + B (Bookmark Context)
-             if (e.key.toLowerCase() === 'b') {
+            // Chat: Ctrl + A (Add to Context)
+             if (e.key.toLowerCase() === 'a') {
                 e.preventDefault();
                 e.stopPropagation();
                 
@@ -8888,16 +8888,22 @@ _Italic text_ with _underscores_`;
           actionsBar = document.createElement('div');
           actionsBar.className = 'cgpt-notes-actions-bar';
           
-          const sendChatBtn = document.createElement('button');
-          sendChatBtn.className = 'cgpt-notes-action-btn send-chat-btn';
-          sendChatBtn.innerHTML = `
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="22" y1="2" x2="11" y2="13"></line>
-              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-            </svg>
-            <span>Send to Chat</span>
+          // Add to Button
+          const addToBtn = document.createElement('button');
+          addToBtn.innerHTML = `
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            Add to
           `;
-          
+          addToBtn.className = 'cgpt-notes-action-btn';
+          // Using secondary style (White/Border) to match Export
+          addToBtn.style.cssText = `
+             display: flex; align-items: center; gap: 8px;
+             padding: 8px 16px; border-radius: 6px;
+             background: var(--navgpt-background, #fff); color: var(--navgpt-text-primary);
+             border: 1px solid var(--navgpt-border); font-size: 14px; font-weight: 500; cursor: pointer;
+             transition: background 0.2s; position: relative;
+          `;
+
           const exportBtn = document.createElement('button');
           exportBtn.className = 'cgpt-notes-action-btn export-btn';
           exportBtn.innerHTML = `
@@ -8908,10 +8914,160 @@ _Italic text_ with _underscores_`;
             </svg>
             <span class="fab-text">Export 0 notes</span>
           `;
+          // Restore Export Button Style
+          exportBtn.style.cssText = `
+             display: flex; align-items: center; gap: 8px;
+             padding: 8px 16px; border-radius: 6px;
+             background: var(--navgpt-background, #fff); color: var(--navgpt-text-primary);
+             border: 1px solid var(--navgpt-border); font-size: 14px; font-weight: 500; cursor: pointer;
+          `;
           
-          actionsBar.appendChild(sendChatBtn);
+          actionsBar.appendChild(addToBtn);
           actionsBar.appendChild(exportBtn);
-          overlay.appendChild(actionsBar);
+          overlay.appendChild(actionsBar); 
+
+           // Add to Menu
+          const addToMenu = document.createElement('div');
+          addToMenu.className = 'cgpt-export-menu'; 
+          addToMenu.innerHTML = `
+            <div class="cgpt-export-item" data-action="flow-doc">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+              Flow Doc
+            </div>
+            <div class="cgpt-export-item" data-action="chat">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+               Chat
+            </div>
+          `;
+          overlay.appendChild(addToMenu);
+
+          // Add To Button Click
+          // Add To Button Click
+          addToBtn.addEventListener('click', (e) => {
+             e.stopPropagation();
+             // Close Export Menu if open
+             exportMenu.classList.remove('visible');
+             
+             if (addToMenu.classList.contains('visible')) {
+               addToMenu.classList.remove('visible');
+             } else {
+               // Position
+               const addRect = addToBtn.getBoundingClientRect();
+               const expRect = exportBtn.getBoundingClientRect();
+               
+               // To measure width/height
+               addToMenu.style.visibility = 'hidden';
+               addToMenu.classList.add('visible');
+               const menuHeight = addToMenu.offsetHeight;
+               const menuWidth = addToMenu.offsetWidth;
+               addToMenu.classList.remove('visible');
+               addToMenu.style.visibility = '';
+
+               // Center of the combined two buttons
+               const startX = addRect.left;
+               const endX = expRect.right;
+               const centerOfButtons = startX + (endX - startX) / 2;
+               
+               const centerX = centerOfButtons - (menuWidth / 2);
+
+               addToMenu.style.top = (addRect.top - menuHeight - 8) + 'px';
+               addToMenu.style.left = centerX + 'px'; 
+               
+               addToMenu.classList.add('visible');
+             }
+          });
+          
+          // Handle Add To Actions
+          addToMenu.querySelectorAll('.cgpt-export-item').forEach(item => {
+            item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const action = item.getAttribute('data-action');
+                addToMenu.classList.remove('visible');
+                
+                chrome.storage.local.get(['saved_notes'], (res) => {
+                    const freshNotes = res.saved_notes || [];
+                    const selectedNotes = [];
+                    this.selectedIndices.forEach(idx => {
+                      if (freshNotes[idx]) selectedNotes.push(freshNotes[idx]);
+                    });
+                    
+                    if (selectedNotes.length === 0) return;
+                    
+                    // Helper to format content
+                    const formatNote = (n) => {
+                      let txt = n.text;
+                      if (n.comments && n.comments.length > 0) {
+                         txt += '\n\n' + n.comments.map(c => `> Comment: ${c}`).join('\n');
+                      }
+                      return txt;
+                    };
+
+                    if (action === 'chat') {
+                        // Add each selected note to chat context
+                        selectedNotes.forEach((note, i) => {
+                           const noteText = note.text || ''; 
+                           const noteId = 'saved-note-' + (note.id || i + '-' + Date.now());
+                           this.addNoteToChatContext(noteText, noteId); 
+                        });
+                        
+                        // Close notes overlay and show toast
+                        overlay.style.opacity = '0';
+                        overlay.style.pointerEvents = 'none';
+                        setTimeout(() => {
+                           overlay.style.display = 'none';
+                           document.body.style.overflow = '';
+                        }, 300);
+                        this.selectedIndices.clear();
+                        this.showToast('Added to Chat');
+
+                    } else if (action === 'flow-doc') {
+                        // Append to Writing Doc
+                         const m = window.location.href.match(/\/c\/([a-z0-9-]{36})/);
+                         const cid = m ? m[1] : 'default-chat';
+                        const storageKey = `cgpt-writing-${cid}`;
+                        
+                        chrome.storage.local.get([storageKey], (wRes) => {
+                           const data = wRes[storageKey] || {};
+                           let content = data.content || '';
+                           
+                           // Clean default
+                           const cleanContent = content.replace(/<p style="color:#aaa;">Press "\/ \+ format" then "Space" to format text, ex: write "\/h2" then press "space" for Heading 2<\/p>/g, '')
+                                                       .replace(/<p>Press 'space' to ask AI, or just start writing...<\/p>/g, '');
+                           
+                           let textToAppend = '';
+                           selectedNotes.forEach(n => {
+                               textToAppend += (textToAppend ? '\n\n' : '') + formatNote(n);
+                           });
+                           
+                           content = cleanContent + (cleanContent ? '\n\n' : '') + textToAppend;
+                           const newData = { ...data, content };
+                           
+                           chrome.storage.local.set({ [storageKey]: newData }, () => {
+                               this.writingContent = content; // Update local state if valid
+                               // Update if open
+                               const panel = document.getElementById('cgpt-writing-panel');
+                               if (panel) {
+                                   const editor = panel.querySelector('[contenteditable="true"]:not([placeholder="Untitled"])');
+                                   if (editor) editor.innerHTML = content; 
+                               }
+                               this.showToast('Added to Flow Doc');
+                                this.selectedIndices.clear();
+                                this.updateFab(); 
+                                // Reset selection visuals
+                                const items = overlay.querySelectorAll('.cgpt-note-item.selected');
+                                items.forEach(el => el.classList.remove('selected'));
+                                
+                                // Update current checkboxes too
+                                const chk = overlay.querySelector('.cgpt-section-checkbox');
+                                if (chk) { // Trigger update
+                                    // Manually clear indices and update state visuals if needed, or rely on updateFab
+                                }
+                           });
+                        });
+                    }
+                });
+            });
+          });
 
           // Export Menu
           const exportMenu = document.createElement('div');
@@ -8939,55 +9095,27 @@ _Italic text_ with _underscores_`;
             </div>
           `;
           overlay.appendChild(exportMenu);
-
-          // Export Button Click
-          exportBtn.addEventListener('click', (e) => {
-             e.stopPropagation();
-             if (exportMenu.classList.contains('visible')) {
-               exportMenu.classList.remove('visible');
-             } else {
-               exportMenu.classList.add('visible');
+ 
+           // Export Button Click
+           exportBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              // Close Add To Menu if open
+              addToMenu.classList.remove('visible');
+              
+              if (exportMenu.classList.contains('visible')) {
+                exportMenu.classList.remove('visible');
+              } else {
+                exportMenu.classList.add('visible');
+              }
+           });
+           
+           // Close menu on outside click
+           document.addEventListener('click', (e) => {
+             if (!actionsBar.contains(e.target) && !exportMenu.contains(e.target) && !addToMenu.contains(e.target)) {
+                exportMenu.classList.remove('visible');
+                addToMenu.classList.remove('visible');
              }
-          });
-          
-          // Send to Chat Button Click
-          sendChatBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            chrome.storage.local.get(['saved_notes'], (res) => {
-              const freshNotes = res.saved_notes || [];
-              const selectedNotes = [];
-              this.selectedIndices.forEach(idx => {
-                if (freshNotes[idx]) selectedNotes.push(freshNotes[idx]);
-              });
-              
-              if (selectedNotes.length === 0) return;
-              
-              // Add each selected note to chat context
-              selectedNotes.forEach((note, i) => {
-                const noteText = note.text || '';
-                const noteId = 'saved-note-' + (note.id || i + '-' + Date.now());
-                this.addNoteToChatContext(noteText, noteId);
-              });
-              
-              // Close notes overlay and show toast
-              overlay.style.opacity = '0';
-              overlay.style.pointerEvents = 'none';
-              setTimeout(() => {
-                overlay.style.display = 'none';
-                document.body.style.overflow = '';
-              }, 300);
-              
-              // Clear selection for next time
-              this.selectedIndices.clear();
-            });
-          });
-          
-          // Close menu on outside click
-          document.addEventListener('click', (e) => {
-            if (!actionsBar.contains(e.target) && !exportMenu.contains(e.target)) {
-               exportMenu.classList.remove('visible');
-            }
-          });
+           });
 
           // Handle Exports
           exportMenu.querySelectorAll('.cgpt-export-item').forEach(item => {
