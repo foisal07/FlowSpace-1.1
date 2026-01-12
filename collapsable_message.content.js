@@ -130,7 +130,7 @@
       btn.setAttribute("aria-pressed", String(collapsed));
       btn.setAttribute("title", collapsed ? "Expand message" : "Collapse message");
       btn.setAttribute("aria-label", collapsed ? "Expand assistant message" : "Collapse assistant message");
-      btn.querySelector("span").textContent = collapsed ? "Expand" : "Collapse";
+      // btn.querySelector("span").textContent = collapsed ? "Expand" : "Collapse";
       console.log(TAG, "button UI updated", { collapsed });
     } else {
       console.warn(TAG, "applyCollapse: button not found in container");
@@ -149,8 +149,59 @@
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path d="M12 8a1 1 0 0 1 .71.29l6 6a1 1 0 1 1-1.42 1.42L12 10.41l-5.29 5.3a1 1 0 1 1-1.42-1.42l6-6A1 1 0 0 1 12 8z"></path>
       </svg>
-      <span>Collapse</span>
     `;
+    return btn;
+  }
+
+  function createFlowDocButton(el) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    // Use a distinct class, keep BTN_CLASS for layout but override styles
+    btn.className = "cgpt-flow-doc-btn " + BTN_CLASS; 
+    btn.setAttribute("aria-label", "Send to Flow Doc");
+    btn.setAttribute("title", "Send to Flow Doc");
+    
+    // Override styles to look more like a standalone icon if needed, 
+    // or just rely on the new SVG. User said "not a button" -> implies no text label, maybe specific styling.
+    // I will remove the text span.
+    // SVG: File with Text Lines
+    btn.innerHTML = `
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+        <line x1="16" y1="13" x2="8" y2="13"></line>
+        <line x1="16" y1="17" x2="8" y2="17"></line>
+        <polyline points="10 9 9 9 8 9"></polyline>
+      </svg>
+    `;
+    // Add specific style to remove padding/bg if they really want just the icon
+    // But usually actionable icons have a hover state.
+    // I'll leave the class but remove the text, which makes it a square-ish icon button.
+    
+    btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        
+        const content = el.cloneNode(true);
+        // Clean content?
+        // We want to preseve formatting (b, i, pre, code, tables), so we only remove interactive/UI elements.
+        // Added 'hr' to removal list as requested.
+        content.querySelectorAll("." + CONTAINER_CLASS + ", button, svg, nav, footer, hr, [role='button'], [data-testid*='controls'], [data-testid*='actions']").forEach((n) => n.remove());
+        
+        let html = content.innerHTML;
+        // Strip emojis
+        html = html.replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g, '');
+
+        const cleanContent = content.innerText.replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g, '');
+        
+        document.dispatchEvent(new CustomEvent('cgpt-send-to-flow-doc', { 
+            detail: { 
+                text: cleanContent,
+                html: html 
+            }
+        }));
+    });
+    
     return btn;
   }
 
@@ -198,6 +249,9 @@
 
     const button = createButton();
     container.appendChild(button);
+    
+    const flowBtn = createFlowDocButton(el);
+    container.appendChild(flowBtn);
     // Add preview holder (hidden by default)
     const preview = document.createElement("div");
     preview.className = PREVIEW_CLASS;

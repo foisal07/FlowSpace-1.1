@@ -19,6 +19,7 @@
       this.listenForTOCEvents();
       this.listenForTheme();
       this.listenForPinUpdates();
+      this.listenForFlowDocEvents();
       this.applyTheme(this.detectDarkMode());
       this.checkInitialState();
       this.setupTextSelectionMenu();
@@ -39,6 +40,62 @@
         }
       `;
       document.head.appendChild(style);
+    }
+
+    listenForFlowDocEvents() {
+        document.addEventListener('cgpt-send-to-flow-doc', (e) => {
+            const { text, html } = e.detail;
+            if (!html && !text) return;
+
+            // Get CID
+            const m = window.location.href.match(/\/c\/([a-z0-9-]{36})/);
+            const cid = m ? m[1] : 'default-chat';
+            const storageKey = `cgpt-writing-${cid}`;
+
+            chrome.storage.local.get([storageKey], (res) => {
+                const data = res[storageKey] || {};
+                let content = data.content || '';
+                
+                // Append logic
+                // If content is empty or placeholder, start fresh
+                if (!content || content.includes('Press "/ + format"')) {
+                    content = '';
+                }
+                
+                // Use HTML to preserve format
+                // Wrap in a div to ensure separation and styling context
+                const blockToAdd = html || text.replace(/\n/g, '<br>');
+                const newBlock = `<div class="cgpt-imported-block" style="margin-top: 12px;">${blockToAdd}</div>`;
+                content += newBlock;
+
+                const newData = {
+                    title: data.title || 'Untitled',
+                    content: content
+                };
+
+                chrome.storage.local.set({ [storageKey]: newData }, () => {
+                   // If panel is open, update it
+                   if (this.isWritingMode) {
+                       // Update properties
+                       this.writingContent = content;
+                       const editor = document.querySelector('#cgpt-writing-panel div[contenteditable="true"]:not([placeholder])');
+                       if (editor) {
+                           // If editor is focused, we might want to insert at cursor? 
+                           // But simplifies to append for now.
+                           // Actually, overwriting innerHTML while user types is bad. But this is triggered by user click on a message, so likely they are not typing in the doc simultaneously.
+                           editor.innerHTML = content;
+                           // Scroll to bottom
+                           const container = editor.parentElement; // content wrapper
+                           if(container) container.scrollTop = container.scrollHeight;
+                       }
+                   } else {
+                       // Open it
+                       this.toggleWritingMode();
+                       // toggleWritingMode reads storage, so it will see the new content
+                   }
+                });
+            });
+        });
     }
 
     // ---------- Shadow host & UI ----------
@@ -383,7 +440,7 @@
         color: ${isDark ? '#ececf1' : '#374151'};
         outline: none;
         min-height: 300px;
-        white-space: pre-wrap;
+        /* white-space: pre-wrap; REMOVED to avoid extra spaces with HTML content */
     `;
     
     // Load Data
@@ -835,27 +892,44 @@
          const temp = document.createElement('div');
          temp.innerHTML = this.writingContent || '';
          
-         // Helper: Parse Inline Styles (Bold, Italic)
+         // Helper: Parse Inline Styles (Bold, Italic, Code)
          const parseRichText = (node) => {
              const richText = [];
              
+             const areStylesEqual = (s1, s2) => {
+                if (!s1 || !s2) return false;
+                return s1.bold === s2.bold && 
+                       s1.italic === s2.italic &&
+                       s1.code === s2.code &&
+                       s1.underline === s2.underline &&
+                       s1.strikethrough === s2.strikethrough &&
+                       s1.color === s2.color;
+             };
+
              const traverse = (n, style = {}) => {
                  if (n.nodeType === 3) { // Text Node
                      const text = n.textContent;
-                     if (text) {
-                         // Notion max length check could go here
-                         richText.push({
-                             type: 'text',
-                             text: { content: text },
-                             annotations: {
+                     if (text.length > 0) {
+                         const currentAnnotations = {
                                  bold: style.bold || false,
                                  italic: style.italic || false,
                                  code: style.code || false,
                                  strikethrough: false,
                                  underline: style.underline || false,
                                  color: 'default'
-                             }
-                         });
+                         };
+
+                         const last = richText[richText.length - 1];
+                         // Merge if styles match and length is safe
+                         if (last && areStylesEqual(last.annotations, currentAnnotations) && (last.text.content.length + text.length) < 2000) {
+                             last.text.content += text;
+                         } else {
+                             richText.push({
+                                 type: 'text',
+                                 text: { content: text },
+                                 annotations: currentAnnotations
+                             });
+                         }
                      }
                  } else if (n.nodeType === 1) { // Element Node
                      const newStyle = { ...style };
@@ -872,78 +946,131 @@
              
              traverse(node);
              if (richText.length === 0) richText.push({ type: 'text', text: { content: '' } }); // Empty fallback
+             
+             // Failsafe: limit items
+             if (richText.length > 100) {
+                 const keep = richText.slice(0, 99);
+                 const tail = richText.slice(99);
+                 const tailText = tail.map(t => t.text.content).join('');
+                 keep.push({
+                     type: 'text', text: { content: tailText },
+                     annotations: { bold: false, italic: false, code: false, strikethrough: false, underline: false, color: 'default' }
+                 });
+                 return keep;
+             }
              return richText;
          };
 
-         // Iterate top-level nodes
-         Array.from(temp.childNodes).forEach(node => {
-             // Handle raw text nodes as paragraphs
+         // Recursive Block Builder
+         const nodeToBlocks = (node) => {
+             const result = [];
+             
              if (node.nodeType === 3) {
                  const t = node.textContent.trim();
                  if (t) {
-                     blocks.push({
+                     result.push({
                          object: 'block', type: 'paragraph',
                          paragraph: { rich_text: [{ type: 'text', text: { content: t } }] }
                      });
                  }
-                 return;
+                 return result;
              }
-
-             if (node.nodeType !== 1) return; // Skip comments etc.
+             
+             if (node.nodeType !== 1) return []; // Skip comments
 
              const tag = node.tagName.toLowerCase();
-             
-             // --- Mapping Logic ---
-             if (['h1', 'h2', 'h3'].includes(tag)) {
-                 const type = tag === 'h1' ? 'heading_1' : (tag === 'h2' ? 'heading_2' : 'heading_3');
-                 blocks.push({
-                     object: 'block', type: type,
-                     [type]: { rich_text: parseRichText(node) }
+
+             // Unwrap Containers (div, section, main, article)
+             // cgpt-imported-block is a div, so this unboxing is critical for preserving internal structure
+             if (tag === 'div' || tag === 'section' || tag === 'main' || tag === 'article') {
+                 Array.from(node.childNodes).forEach(child => {
+                     result.push(...nodeToBlocks(child));
                  });
-             } 
+                 return result;
+             }
+
+             // Headings
+             if (['h1', 'h2', 'h3'].includes(tag)) {
+                  const type = tag === 'h1' ? 'heading_1' : (tag === 'h2' ? 'heading_2' : 'heading_3');
+                  result.push({
+                      object: 'block', type: type,
+                      [type]: { rich_text: parseRichText(node) }
+                  });
+             }
+             // Lists
              else if (tag === 'ul' || tag === 'ol') {
                  const type = tag === 'ul' ? 'bulleted_list_item' : 'numbered_list_item';
                  Array.from(node.children).forEach(li => {
-                     // Notion API structure: List items are blocks.
                      if (li.tagName.toLowerCase() === 'li') {
-                         /* 
-                            NOTE: Notion API doesn't strictly nest lists in a parent container in the append endpoint 
-                            the same way HTML does. We just send a sequence of list_item blocks.
-                         */
-                         const blockObj = { object: 'block', type: type };
-                         blockObj[type] = { rich_text: parseRichText(li) };
-                         blocks.push(blockObj);
+                         result.push({
+                             object: 'block', type: type,
+                             [type]: { rich_text: parseRichText(li) }
+                         });
+                         // Note: Nested lists inside LI are not handled deep here due to Notion API append limitations 
+                         // (you can't easily nest blocks in one append call unless you define children).
+                         // For now, flattening is safer.
                      }
                  });
              }
+             // Quote
              else if (tag === 'blockquote') {
-                 blocks.push({
+                 result.push({
                      object: 'block', type: 'quote',
                      quote: { rich_text: parseRichText(node) }
                  });
              }
+             // Code
              else if (tag === 'pre') {
-                 blocks.push({
+                 result.push({
                      object: 'block', type: 'code',
                      code: { rich_text: parseRichText(node), language: 'plain text' }
                  });
              }
+             // Divider
              else if (tag === 'hr') {
-                 blocks.push({ object: 'block', type: 'divider', divider: {} });
+                 result.push({ object: 'block', type: 'divider', divider: {} });
              }
+             // Table
+             else if (tag === 'table') {
+                  const rows = Array.from(node.querySelectorAll('tr'));
+                  if (rows.length > 0) {
+                      const tableRows = rows.map(tr => {
+                          const cells = Array.from(tr.querySelectorAll('td, th')).map(td => parseRichText(td));
+                          // Notion requires consistent row width. 
+                          return { type: 'table_row', table_row: { cells: cells } };
+                      });
+                      const width = tableRows[0].table_row.cells.length || 1;
+                      // Ensure all rows have same width? Notion might error if not. 
+                      // Simple fix: filter rows mismatching width or clamp? Notion usually handles simple tables.
+                      result.push({
+                          object: 'block', type: 'table',
+                          table: {
+                              table_width: width,
+                              children: tableRows
+                          }
+                      });
+                  }
+             }
+             // Paragraphs and fallback
              else {
-                 // Default: Paragraph (div, p, etc.)
-                 // Exclude placeholder text if detected
-                 if (node.textContent.includes('Write, Use "/" + Space')) return;
-                 // Exclude empty blocks that are just <br>
-                 const text = node.textContent.trim();
-                 // if (!text && !node.querySelector('img')) return; // Allow images via todo? No, just text for now.
-
-                 blocks.push({
-                     object: 'block', type: 'paragraph',
-                     paragraph: { rich_text: parseRichText(node) }
-                 });
+                 // Exclude placeholder/empty
+                 if (node.textContent.includes('Write, Use "/" + Space')) return [];
+                 const txt = node.textContent.trim();
+                 // If allow image? node.querySelector('img')... 
+                 
+                 if (txt) {
+                     result.push({
+                         object: 'block', type: 'paragraph',
+                         paragraph: { rich_text: parseRichText(node) }
+                     });
+                 }
              }
+             return result;
+         };
+
+         // Iterate top-level nodes
+         Array.from(temp.childNodes).forEach(node => {
+             blocks.push(...nodeToBlocks(node));
          });
          
          return blocks;
@@ -1360,7 +1487,7 @@
           border: 1px solid ${isDark ? '#444' : '#ddd'};
           border-radius: 6px;
           box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-          z-index: 20005; width: 220px; max-height: 300px;
+          z-index: 22000; width: 220px; max-height: 300px;
           overflow-y: auto; padding: 6px; font-family: -apple-system, sans-serif;
       `;
       document.body.appendChild(menu);
@@ -4137,6 +4264,13 @@
                    content.contentEditable = 'true';
                    content.style.outline = '2px solid #10a37f';
                    content.focus();
+                   
+                   // Initialize Slash Menu if not already valid
+                   if (!content.dataset.slashMenuInitialized) {
+                       this.setupSlashMenu(content);
+                       content.dataset.slashMenuInitialized = 'true';
+                   }
+                   
                    // Change icon to Save (Checkmark)
                    assistantEditBtn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
                    assistantEditBtn.title = 'Save Message';
@@ -9132,7 +9266,7 @@ _Italic text_ with _underscores_`;
             </div>
             <div class="cgpt-export-item" data-action="chat">
                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-               Chat
+               Chat Context
             </div>
           `;
           overlay.appendChild(addToMenu);
