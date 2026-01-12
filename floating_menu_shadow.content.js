@@ -314,16 +314,16 @@
     `;
     header.innerHTML = `
         <div style="font-weight: 600; font-size: 16px; color: ${isDark ? '#ececf1' : '#202123'}; display:flex; align-items:center; gap:8px;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
             Flow Doc
         </div>
         <div style="display:flex; gap:8px;">
            <div style="position:relative;">
                <button id="cgpt-writing-export" title="Export" style="background:none; border:none; color:inherit; cursor:pointer; opacity:0.6; padding:4px; display:flex; align-items:center; justify-content:center;">
                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                     <polyline points="7 10 12 15 17 10"></polyline>
-                     <line x1="12" y1="15" x2="12" y2="3"></line>
+                     <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                     <polyline points="16 6 12 2 8 6"></polyline>
+                     <line x1="12" y1="2" x2="12" y2="15"></line>
                    </svg>
                </button>
                <div id="cgpt-writing-export-menu" style="display:none; position:absolute; top:30px; right:0; background:${isDark ? '#2d2d30' : '#fff'}; border:1px solid ${isDark ? '#444' : '#ddd'}; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.2); z-index:200; flex-direction:column; min-width:140px; overflow:hidden;">
@@ -2644,11 +2644,11 @@
            </button>
            <div style="width:1px; height:16px; background:${isDark ? '#444' : '#ddd'}; margin:0 2px;"></div>
            <button id="cgpt-v-export" title="Export" style="padding:6px; background:none; border:none; cursor:pointer; color:inherit; border-radius:4px; display:flex; align-items:center; justify-content:center;">
-               <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                 <polyline points="7 10 12 15 17 10"></polyline>
-                 <line x1="12" y1="15" x2="12" y2="3"></line>
-               </svg>
+                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                  <polyline points="16 6 12 2 8 6"></polyline>
+                  <line x1="12" y1="2" x2="12" y2="15"></line>
+                </svg>
            </button>
         </div>
         
@@ -2817,6 +2817,9 @@
                 <div style="display:flex; align-items:center; gap:2px; margin-left: auto;">
                     <button id="cgpt-assistant-sidebar-edit" title="Edit Message" style="background:none; border:none; cursor:pointer; color:inherit; padding: 4px;">
                         <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                    </button>
+                    <button id="cgpt-assistant-sidebar-export" title="Export Message" style="background:none; border:none; cursor:pointer; color:inherit; padding: 4px;">
+                        <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>
                     </button>
                     <button id="cgpt-assistant-sidebar-close" style="background:none; border:none; cursor:pointer; color:inherit; padding: 4px;">
                         <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -3107,47 +3110,113 @@
            });
        }
 
+       // Sidebar Export Logic
+       const sidebarExportBtn = overlay.querySelector('#cgpt-assistant-sidebar-export');
+       if (sidebarExportBtn) {
+           sidebarExportBtn.addEventListener('click', (e) => {
+               e.stopPropagation();
+               activeExportSource = 'sidebar';
+               
+               if(exportMenu) {
+                   const rect = sidebarExportBtn.getBoundingClientRect();
+                   const sidebar = overlay.querySelector('#cgpt-assistant-sidebar');
+                   let leftPos = rect.left;
+                   
+                   if (sidebar) {
+                       const sidebarRect = sidebar.getBoundingClientRect();
+                       // Position to the RIGHT of the sidebar with some padding
+                       leftPos = sidebarRect.right + 12;
+                   }
+
+                   // Align top with button, or slightly below header? 
+                   // Let's align with button top for a "menu popping out side" look
+                   exportMenu.style.top = rect.top + 'px';
+                   exportMenu.style.left = leftPos + 'px'; 
+                   exportMenu.style.transform = 'none';
+                   exportMenu.style.display = 'flex';
+                   
+                   // Close other menus
+                   if(textMenu) textMenu.style.display = 'none';
+               }
+           });
+       }
+
+       // Reset source on main export button
+       if(exportBtn) {
+           exportBtn.addEventListener('click', () => {
+               activeExportSource = 'canvas';
+               if(exportMenu) {
+                    exportMenu.style.top = '70px';
+                    exportMenu.style.left = '50%';
+                    exportMenu.style.transform = 'translateX(-50%)';
+               }
+           });
+       }
+
       const closeExportMenu = () => {
          if(exportMenu) exportMenu.style.display = 'none';
       };
 
       // Export Logic
+      let activeExportSource = 'canvas'; 
+
       const handleExport = (format) => {
          closeExportMenu();
 
          let allItems = [];
          
-         // 1. Chat Cards - EXCLUDED FROM EXPORT
-         // Only export manual sticky notes, not ChatGPT prompts/responses
-         /*
-         currentCards.forEach(c => {
-             const top = parseInt(c.element.style.top || 0);
-             const left = parseInt(c.element.style.left || 0);
-             const isUser = c.element.classList.contains('user');
-             const body = c.element.querySelector('.cgpt-v-body');
-             
-             // For export, we want the cleanest content
-             let text = body.innerText; 
-             let html = body.innerHTML;
-             
-             // If manual card, remove "Note Card" header? 
-             // Note: manual cards are stored in manualCards array, not currentCards usually?
-             // Wait, currentCards contains { element, collapsed }.
-             // renderManualCards doesn't push to currentCards.
-             
-             allItems.push({
-                 type: isUser ? 'User Prompt' : 'Assistant Message',
-                 text: text,
-                 html: html,
-                 x: left,
-                 y: top
+         if (activeExportSource === 'sidebar') {
+             const sidebarContent = overlay.querySelector('#cgpt-assistant-sidebar-content');
+             if (sidebarContent) {
+                 // Clone content or get HTML? 
+                 // We want the text/html.
+                 // For Notion/GDocs, existing logic uses .text and .html
+                 allItems.push({
+                     type: 'Assistant Message',
+                     text: sidebarContent.innerText,
+                     html: sidebarContent.innerHTML,
+                     x: 0, y: 0
+                 });
+             }
+         } else {
+             // 1. Chat Cards - EXCLUDED FROM EXPORT
+             // Only export manual sticky notes, not ChatGPT prompts/responses
+             /*
+             currentCards.forEach(c => {
+                 const top = parseInt(c.element.style.top || 0);
+                 const left = parseInt(c.element.style.left || 0);
+                 const isUser = c.element.classList.contains('user');
+                 const body = c.element.querySelector('.cgpt-v-body');
+                 
+                 // For export, we want the cleanest content
+                 let text = body.innerText; 
+                 let html = body.innerHTML;
+                 
+                 // If manual card, remove "Note Card" header? 
+                 // Note: manual cards are stored in manualCards array, not currentCards usually?
+                 // Wait, currentCards contains { element, collapsed }.
+                 // renderManualCards doesn't push to currentCards.
+                 
+                 allItems.push({
+                     type: isUser ? 'User Prompt' : 'Assistant Message',
+                     text: text,
+                     html: html,
+                     x: left,
+                     y: top
+                 });
              });
-         });
-         */
+             */
+             
+             // 2. Manual Sticky Notes (Only these are exported)
+             // Filter by selected sections if any are selected
+              let cardsToExport = manualCards;
+         }
          
-         // 2. Manual Sticky Notes (Only these are exported)
-         // Filter by selected sections if any are selected
-          let cardsToExport = manualCards;
+         // If sidebar source, we already populated allItems. 
+         // If canvas source, we need to process cardsToExport.
+         if (activeExportSource !== 'sidebar') {
+             let cardsToExport = manualCards;
+
 
           if (typeof selectedManualIds !== 'undefined' && selectedManualIds.size > 0) {
                // Export only explicitly selected cards
@@ -3199,6 +3268,8 @@
             });
          });
          
+         } // Close if activeExportSource !== 'sidebar'
+         
          // Sort top-to-bottom, left-to-right
          allItems.sort((a, b) => (a.y - b.y) || (a.x - b.x));
          
@@ -3246,8 +3317,11 @@
                   return;
               }
               
-              showToast('Generating image... Please wait.');
-              const content = document.getElementById('cgpt-visual-content');
+
+               showToast('Generating image... Please wait.');
+               const content = activeExportSource === 'sidebar' 
+                   ? overlay.querySelector('#cgpt-assistant-sidebar-content') 
+                   : document.getElementById('cgpt-visual-content');
               
               // Helper: Calculate bounds
               let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -3271,7 +3345,8 @@
                   logging: false,
                   // ignoreElements: (el) => el.id === 'cgpt-visual-connections', // Keep connections
                   onclone: (clonedDoc) => {
-                      const clonedContent = clonedDoc.getElementById('cgpt-visual-content');
+                      const targetId = activeExportSource === 'sidebar' ? 'cgpt-assistant-sidebar-content' : 'cgpt-visual-content';
+                      const clonedContent = clonedDoc.getElementById(targetId);
                       if (clonedContent) {
                           clonedContent.style.transform = 'none';
                           clonedContent.style.left = '0px';
@@ -3724,6 +3799,38 @@
                  rich_text: [{ type: 'text', text: { content: title } }]
              }
          });
+
+         if (activeExportSource === 'sidebar') {
+             const sidebarContent = overlay.querySelector('#cgpt-assistant-sidebar-content');
+             if (sidebarContent) {
+                 const text = sidebarContent.innerText;
+                 // Add as paragraph (Notion has 2000 char limit per block, might need splitting but for now simple)
+                 // Splitting simple approach:
+                 const chunks = text.match(/.{1,2000}/g) || [];
+                 chunks.forEach(chunk => {
+                     blocks.push({
+                         object: 'block',
+                         type: 'paragraph',
+                         paragraph: {
+                             rich_text: [{ type: 'text', text: { content: chunk } }]
+                         }
+                     });
+                 });
+             }
+             // Add Branding
+             blocks.push({
+                 object: 'block',
+                 type: 'paragraph',
+                 paragraph: {
+                     rich_text: [
+                         { type: 'text', text: { content: '\nGenerated by ' }, annotations: { color: 'gray' } },
+                         { type: 'text', text: { content: 'FlowSpace', link: { url: 'https://flowspace.app' } }, annotations: { bold: true, color: 'blue' } },
+                         { type: 'text', text: { content: ' - Visual Workspace for ChatGPT' }, annotations: { color: 'gray' } }
+                     ]
+                 }
+             });
+             return blocks;
+         }
 
          const selectedSections = sections.filter(s => selectedSectionIds.has(s.id));
          
@@ -8996,10 +9103,10 @@ _Italic text_ with _underscores_`;
           const exportBtn = document.createElement('button');
           exportBtn.className = 'cgpt-notes-action-btn export-btn';
           exportBtn.innerHTML = `
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
+            <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+              <polyline points="16 6 12 2 8 6"></polyline>
+              <line x1="12" y1="2" x2="12" y2="15"></line>
             </svg>
             <span class="fab-text">Export 0 notes</span>
           `;
