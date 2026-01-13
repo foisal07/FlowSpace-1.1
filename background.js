@@ -383,30 +383,155 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
 
     if (msg.action === 'google_append') {
-        // Batch Update: InsertText
-        // Note: msg.text should be plain text for now, as API HTML insertion is hard (needs parsing).
-        if (!msg.docId) { sendResponse({ success: false, error: 'No docId' }); return; }
+        // HTML-based append: Export doc as HTML, append new content, update doc
+        if (!msg.docId || !msg.htmlContent) { 
+            sendResponse({ success: false, error: 'No docId or htmlContent' }); 
+            return; 
+        }
 
-        // We append to the end. But finding "end" requires reading the doc.
-        // Simplified: Insert at Index 1 (start) or use "endOfSegmentLocation"?
-        // API docs say: `endOfSegmentLocation` is valid for Body.
-        
-        const requests = [
-            {
-                insertText: {
-                    text: "\n" + msg.text + "\n",
-                    endOfSegmentLocation: { segmentId: "" } // Payload default is Body
-                }
+        // Step 1: Export existing document as HTML
+        fetch(`https://www.googleapis.com/drive/v3/files/${msg.docId}/export?mimeType=text/html`, {
+            headers: { 'Authorization': `Bearer ${msg.token}` }
+        })
+        .then(res => {
+            if (!res.ok) throw new Error('Failed to export document');
+            return res.text();
+        })
+        .then(existingHtml => {
+            // Step 2: Find </body> and insert new content before it
+            let combinedHtml;
+            const bodyEndMatch = existingHtml.match(/<\/body>/i);
+            if (bodyEndMatch) {
+                const insertPos = existingHtml.toLowerCase().lastIndexOf('</body>');
+                combinedHtml = existingHtml.slice(0, insertPos) + 
+                               msg.htmlContent + 
+                               existingHtml.slice(insertPos);
+            } else {
+                // Fallback: just append
+                combinedHtml = existingHtml + msg.htmlContent;
             }
-        ];
+            
+            // Step 3: Update the document with combined HTML
+            const form = new FormData();
+            form.append('file', new Blob([combinedHtml], { type: 'text/html' }));
+            
+            return fetch(`https://www.googleapis.com/upload/drive/v3/files/${msg.docId}?uploadType=media`, {
+                method: 'PATCH',
+                headers: { 'Authorization': `Bearer ${msg.token}` },
+                body: new Blob([combinedHtml], { type: 'text/html' })
+            });
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.error) throw new Error(data.error.message);
+            sendResponse({ success: true, data });
+        })
+        .catch(err => sendResponse({ success: false, error: err.message }));
+        return true;
+    }
 
-        fetch(`https://docs.googleapis.com/v1/documents/${msg.docId}:batchUpdate`, {
-            method: 'POST',
-            headers: { 
-                'Authorization': `Bearer ${msg.token}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ requests })
+    if (msg.action === 'google_append_rich') {
+        // Rich Text Append: Preserves formatting
+        if (!msg.docId || !msg.segments) { 
+            sendResponse({ success: false, error: 'No docId or segments' }); 
+            return; 
+        }
+
+        // Combine all segments into one text block first, then apply styles
+        // This avoids index shifting issues
+        let fullText = '';
+        const styleRanges = [];
+        
+        msg.segments.forEach(segment => {
+            const text = segment.text || '';
+            if (!text) return;
+            
+            const startOffset = fullText.length;
+            fullText += text;
+            const endOffset = fullText.length;
+            
+            // Track style ranges relative to the combined text
+            if (segment.bold || segment.italic || segment.type) {
+                styleRanges.push({
+                    startOffset,
+                    endOffset,
+                    bold: segment.bold || false,
+                    italic: segment.italic || false,
+                    type: segment.type || null
+                });
+            }
+        });
+
+        if (!fullText) {
+            sendResponse({ success: false, error: 'No content to append' });
+            return;
+        }
+
+        // Step 1: Get current document end index, then insert all text at once
+        fetch(`https://docs.googleapis.com/v1/documents/${msg.docId}`, {
+            headers: { 'Authorization': `Bearer ${msg.token}` }
+        })
+        .then(res => res.json())
+        .then(doc => {
+            if (doc.error) throw new Error(doc.error.message);
+            
+            // Get the base index where we'll insert
+            const body = doc.body;
+            const baseIndex = body.content[body.content.length - 1].endIndex - 1;
+            
+            // Build requests: first insert all text, then apply styles
+            const requests = [];
+            
+            // Insert all text at once at the end
+            requests.push({
+                insertText: {
+                    text: fullText,
+                    location: { index: baseIndex }
+                }
+            });
+            
+            // Now add style requests - indices are relative to baseIndex
+            styleRanges.forEach(range => {
+                const startIdx = baseIndex + range.startOffset;
+                const endIdx = baseIndex + range.endOffset;
+                
+                // Apply text style (bold, italic)
+                if (range.bold || range.italic) {
+                    requests.push({
+                        updateTextStyle: {
+                            range: { startIndex: startIdx, endIndex: endIdx },
+                            textStyle: {
+                                bold: range.bold,
+                                italic: range.italic
+                            },
+                            fields: 'bold,italic'
+                        }
+                    });
+                }
+                
+                // Apply paragraph style (headings)
+                if (range.type && range.type.startsWith('HEADING_')) {
+                    requests.push({
+                        updateParagraphStyle: {
+                            range: { startIndex: startIdx, endIndex: endIdx },
+                            paragraphStyle: {
+                                namedStyleType: range.type
+                            },
+                            fields: 'namedStyleType'
+                        }
+                    });
+                }
+            });
+            
+            // Execute batch update
+            return fetch(`https://docs.googleapis.com/v1/documents/${msg.docId}:batchUpdate`, {
+                method: 'POST',
+                headers: { 
+                    'Authorization': `Bearer ${msg.token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ requests })
+            });
         })
         .then(res => res.json())
         .then(data => {

@@ -880,93 +880,259 @@
         return 'Untitled';
     };
 
-    const buildWritingNotionBlocks = () => {
+    // Shared Helper: Parse Inline Styles (Bold, Italic, Code) from HTML
+    const parseRichText = (node, preserveWhitespace = false) => {
+        const richText = [];
+        
+        const areStylesEqual = (s1, s2) => {
+           if (!s1 || !s2) return false;
+           return s1.bold === s2.bold && 
+                  s1.italic === s2.italic &&
+                  s1.code === s2.code &&
+                  s1.underline === s2.underline &&
+                  s1.strikethrough === s2.strikethrough &&
+                  s1.color === s2.color;
+        };
+
+        const traverse = (n, style = {}) => {
+            if (n.nodeType === 3) { // Text Node
+                let text = n.textContent;
+                
+                if (!preserveWhitespace) {
+                    // Normalize whitespace: replace newlines/tabs/multiple spaces with single space
+                    text = text.replace(/\s+/g, ' ');
+                }
+
+                if (text.length > 0) {
+                    const currentAnnotations = {
+                            bold: style.bold || false,
+                            italic: style.italic || false,
+                            code: style.code || false,
+                            strikethrough: false,
+                            underline: style.underline || false,
+                            color: 'default'
+                    };
+
+                    const last = richText[richText.length - 1];
+                    // Merge if styles match and length is safe
+                    if (last && areStylesEqual(last.annotations, currentAnnotations) && (last.text.content.length + text.length) < 2000) {
+                        last.text.content += text;
+                    } else {
+                        richText.push({
+                            type: 'text',
+                            text: { content: text },
+                            annotations: currentAnnotations
+                        });
+                    }
+                }
+            } else if (n.nodeType === 1) { // Element Node
+                const newStyle = { ...style };
+                const tag = n.tagName.toLowerCase();
+                
+                if (tag === 'b' || tag === 'strong' || n.style.fontWeight === 'bold' || parseInt(n.style.fontWeight) >= 600) newStyle.bold = true;
+                if (tag === 'i' || tag === 'em' || n.style.fontStyle === 'italic') newStyle.italic = true;
+                if (tag === 'code') newStyle.code = true;
+                if (tag === 'u') newStyle.underline = true;
+                
+                n.childNodes.forEach(c => traverse(c, newStyle));
+            }
+        };
+        
+        traverse(node);
+        
+        if (richText.length === 0) richText.push({ type: 'text', text: { content: '' } }); // Empty fallback
+
+        // Trim start/end if we are normalizing whitespace
+        if (!preserveWhitespace && richText.length > 0) {
+            if (richText[0].text.content) richText[0].text.content = richText[0].text.content.trimStart();
+            if (richText[richText.length - 1].text.content) richText[richText.length - 1].text.content = richText[richText.length - 1].text.content.trimEnd();
+        }
+        
+        // Failsafe: limit items
+        if (richText.length > 100) {
+            const keep = richText.slice(0, 99);
+            const tail = richText.slice(99);
+            const tailText = tail.map(t => t.text.content).join('');
+            keep.push({
+                type: 'text', text: { content: tailText },
+                annotations: { bold: false, italic: false, code: false, strikethrough: false, underline: false, color: 'default' }
+            });
+            return keep;
+        }
+        return richText;
+    };
+
+    // Helper: Convert HTML to formatted plain text (preserves structure)
+    const htmlToFormattedText = (htmlContent) => {
+        const temp = document.createElement('div');
+        temp.innerHTML = htmlContent || '';
+        
+        let result = '';
+        
+        // Get plain text from a node, stripping all HTML
+        const getTextContent = (node) => {
+            let text = '';
+            if (node.nodeType === 3) {
+                text = node.textContent;
+            } else if (node.nodeType === 1) {
+                // Skip certain elements
+                if (node.tagName.toLowerCase() === 'br') {
+                    return ' ';
+                }
+                Array.from(node.childNodes).forEach(child => {
+                    text += getTextContent(child);
+                });
+            }
+            return text;
+        };
+        
+        const processNode = (node) => {
+            if (node.nodeType === 3) {
+                // Text node - normalize whitespace
+                let text = node.textContent.replace(/\s+/g, ' ');
+                result += text;
+                return;
+            }
+            
+            if (node.nodeType !== 1) return;
+            
+            const tag = node.tagName.toLowerCase();
+            
+            // Handle lists specially - process each li as a bullet item
+            if (tag === 'ul' || tag === 'ol') {
+                // Ensure we start on a new line
+                if (result.length > 0 && !result.endsWith('\n')) {
+                    result += '\n';
+                }
+                
+                Array.from(node.children).forEach(li => {
+                    if (li.tagName.toLowerCase() === 'li') {
+                        // Get all text content from the li, normalized
+                        let liText = getTextContent(li).replace(/\s+/g, ' ').trim();
+                        if (liText) {
+                            result += '• ' + liText + '\n';
+                        }
+                    }
+                });
+                
+                // Add extra line after list
+                result += '\n';
+                return;
+            }
+            
+            // Skip li since we handle them in ul/ol
+            if (tag === 'li') return;
+            
+            // Block elements that need line breaks
+            const blockTags = ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre'];
+            const isBlock = blockTags.includes(tag);
+            
+            // Add line break before block elements
+            if (isBlock && result.length > 0 && !result.endsWith('\n\n') && !result.endsWith('\n')) {
+                result += '\n\n';
+            }
+            
+            // Handle line breaks
+            if (tag === 'br') {
+                result += '\n';
+                return;
+            }
+            
+            // Process children
+            Array.from(node.childNodes).forEach(child => processNode(child));
+            
+            // Add line break after block elements
+            if (isBlock) {
+                result = result.trimEnd() + '\n\n';
+            }
+        };
+        
+        Array.from(temp.childNodes).forEach(node => processNode(node));
+        
+        // Clean up excessive newlines and whitespace
+        result = result.replace(/\n{3,}/g, '\n\n').replace(/[ \t]+\n/g, '\n').trim();
+        
+        return result;
+    };
+
+    // Helper: Clean and optimize HTML for Google Docs export
+    const cleanHtmlForGoogleDocs = (htmlContent) => {
+        const temp = document.createElement('div');
+        temp.innerHTML = htmlContent || '';
+        
+        // Remove problematic attributes and styles
+        const cleanNode = (node) => {
+            if (node.nodeType !== 1) return;
+            
+            // Remove style attribute (Google Docs handles its own styling)
+            node.removeAttribute('style');
+            node.removeAttribute('class');
+            node.removeAttribute('id');
+            
+            // Remove data attributes
+            Array.from(node.attributes).forEach(attr => {
+                if (attr.name.startsWith('data-')) {
+                    node.removeAttribute(attr.name);
+                }
+            });
+            
+            // Process children
+            Array.from(node.childNodes).forEach(child => cleanNode(child));
+        };
+        
+        // Convert any div to p for better paragraph handling
+        const convertDivsToP = (container) => {
+            const divs = Array.from(container.querySelectorAll('div'));
+            divs.forEach(div => {
+                // Only convert if it contains text directly
+                if (div.querySelector('h1, h2, h3, ul, ol, blockquote')) return;
+                const p = document.createElement('p');
+                p.innerHTML = div.innerHTML;
+                div.replaceWith(p);
+            });
+        };
+        
+        // Remove empty paragraphs and normalize whitespace
+        const removeEmptyBlocks = (container) => {
+            const blocks = Array.from(container.querySelectorAll('p, div'));
+            blocks.forEach(block => {
+                const text = block.textContent.trim();
+                if (!text && !block.querySelector('img, br')) {
+                    block.remove();
+                }
+            });
+        };
+        
+        cleanNode(temp);
+        convertDivsToP(temp);
+        removeEmptyBlocks(temp);
+        
+        return temp.innerHTML;
+    };
+
+    const buildWritingNotionBlocks = (includeTitle = false) => {
          const blocks = [];
          
-         // 1. Always start with the Title as Heading 1
-         blocks.push({
-             object: 'block', type: 'heading_1',
-             heading_1: { rich_text: [{ type: 'text', text: { content: this.writingTitle || 'Untitled' } }] }
-         });
+         // Only include title if explicitly requested
+         if (includeTitle) {
+             blocks.push({
+                 object: 'block', type: 'heading_1',
+                 heading_1: { rich_text: [{ type: 'text', text: { content: this.writingTitle || 'Untitled' } }] }
+             });
+         }
          
          const temp = document.createElement('div');
          temp.innerHTML = this.writingContent || '';
-         
-         // Helper: Parse Inline Styles (Bold, Italic, Code)
-         const parseRichText = (node) => {
-             const richText = [];
-             
-             const areStylesEqual = (s1, s2) => {
-                if (!s1 || !s2) return false;
-                return s1.bold === s2.bold && 
-                       s1.italic === s2.italic &&
-                       s1.code === s2.code &&
-                       s1.underline === s2.underline &&
-                       s1.strikethrough === s2.strikethrough &&
-                       s1.color === s2.color;
-             };
-
-             const traverse = (n, style = {}) => {
-                 if (n.nodeType === 3) { // Text Node
-                     const text = n.textContent;
-                     if (text.length > 0) {
-                         const currentAnnotations = {
-                                 bold: style.bold || false,
-                                 italic: style.italic || false,
-                                 code: style.code || false,
-                                 strikethrough: false,
-                                 underline: style.underline || false,
-                                 color: 'default'
-                         };
-
-                         const last = richText[richText.length - 1];
-                         // Merge if styles match and length is safe
-                         if (last && areStylesEqual(last.annotations, currentAnnotations) && (last.text.content.length + text.length) < 2000) {
-                             last.text.content += text;
-                         } else {
-                             richText.push({
-                                 type: 'text',
-                                 text: { content: text },
-                                 annotations: currentAnnotations
-                             });
-                         }
-                     }
-                 } else if (n.nodeType === 1) { // Element Node
-                     const newStyle = { ...style };
-                     const tag = n.tagName.toLowerCase();
-                     
-                     if (tag === 'b' || tag === 'strong' || n.style.fontWeight === 'bold' || parseInt(n.style.fontWeight) >= 600) newStyle.bold = true;
-                     if (tag === 'i' || tag === 'em' || n.style.fontStyle === 'italic') newStyle.italic = true;
-                     if (tag === 'code') newStyle.code = true;
-                     if (tag === 'u') newStyle.underline = true;
-                     
-                     n.childNodes.forEach(c => traverse(c, newStyle));
-                 }
-             };
-             
-             traverse(node);
-             if (richText.length === 0) richText.push({ type: 'text', text: { content: '' } }); // Empty fallback
-             
-             // Failsafe: limit items
-             if (richText.length > 100) {
-                 const keep = richText.slice(0, 99);
-                 const tail = richText.slice(99);
-                 const tailText = tail.map(t => t.text.content).join('');
-                 keep.push({
-                     type: 'text', text: { content: tailText },
-                     annotations: { bold: false, italic: false, code: false, strikethrough: false, underline: false, color: 'default' }
-                 });
-                 return keep;
-             }
-             return richText;
-         };
 
          // Recursive Block Builder
          const nodeToBlocks = (node) => {
              const result = [];
              
              if (node.nodeType === 3) {
-                 const t = node.textContent.trim();
+                 let t = node.textContent;
+                 // Normalize for top-level text nodes too
+                 t = t.replace(/\s+/g, ' ').trim();
+                 
                  if (t) {
                      result.push({
                          object: 'block', type: 'paragraph',
@@ -1023,7 +1189,7 @@
              else if (tag === 'pre') {
                  result.push({
                      object: 'block', type: 'code',
-                     code: { rich_text: parseRichText(node), language: 'plain text' }
+                     code: { rich_text: parseRichText(node, true), language: 'plain text' }
                  });
              }
              // Divider
@@ -1233,7 +1399,7 @@
              if (!selectedPageId) return;
              btnExport.innerHTML = 'Exporting...';
              try {
-                 const blocks = window.buildWritingNotionBlocks();
+             const blocks = window.buildWritingNotionBlocks(false); // Don't include title for append
                  await WritingNotionAPI.appendBlocks(token, selectedPageId, blocks);
                  showToast('Exported successfully!');
                  dialog.remove();
@@ -1248,7 +1414,7 @@
              if (!selectedPageId) return;
              btnCreateNew.innerHTML = 'Creating...';
              try {
-                 const blocks = window.buildWritingNotionBlocks();
+                 const blocks = window.buildWritingNotionBlocks(false); // Don't include title in body, it's the page name
                  await WritingNotionAPI.createPage(token, selectedPageId, selectedPageType, this.writingTitle || 'Untitled', blocks);
                  showToast('Page created successfully!');
                  dialog.remove();
@@ -1277,9 +1443,17 @@
                  });
              });
          },
-         appendContent: (token, docId, text) => {
+         appendContent: (token, docId, htmlContent) => {
               return new Promise((resolve, reject) => {
-                  chrome.runtime.sendMessage({ action: 'google_append', token, docId, text }, (res) => {
+                  chrome.runtime.sendMessage({ action: 'google_append', token, docId, htmlContent }, (res) => {
+                      if (res && res.success) resolve(res.data);
+                      else reject(new Error(res ? res.error : 'Append failed'));
+                  });
+              });
+         },
+         appendRichContent: (token, docId, segments) => {
+              return new Promise((resolve, reject) => {
+                  chrome.runtime.sendMessage({ action: 'google_append_rich', token, docId, segments }, (res) => {
                       if (res && res.success) resolve(res.data);
                       else reject(new Error(res ? res.error : 'Append failed'));
                   });
@@ -1419,8 +1593,9 @@
                  const title = this.writingTitle || 'Untitled';
                  document.body.style.cursor = 'wait';
                  
-                 const content = this.writingContent || '';
-                 const html = `<html><head><title>${title}</title></head><body><h1>${title}</h1>${content}</body></html>`;
+                 // Clean HTML for Google Docs
+                 const cleanContent = cleanHtmlForGoogleDocs(this.writingContent || '');
+                 const html = `<html><head><title>${title}</title></head><body>${cleanContent}</body></html>`;
                  
                  await WritingGoogleAPI.createDoc(token, parentId, title, html); // parentId null = root
                  
@@ -1438,18 +1613,18 @@
         btnCreate.onclick = () => createDoc(null);
 
         const appendDoc = async (docId) => {
-             // Use closed-over selectedId if argument not passed (though we usually inline the click handler)
+             // Use closed-over selectedId if argument not passed
              const targetId = docId || selectedId;
              if (!targetId) return;
 
              btnAppend.innerHTML = 'Appending...';
              try {
-                 const temp = document.createElement('div');
-                 temp.innerHTML = this.writingContent || '';
-                 const text = temp.innerText; 
+                 // Clean HTML for Google Docs - append without title
+                 const cleanContent = cleanHtmlForGoogleDocs(this.writingContent || '');
+                 const html = cleanContent;
                  
-                 await WritingGoogleAPI.appendContent(token, targetId, text);
-                 showToast('Appended text successfully!');
+                 await WritingGoogleAPI.appendContent(token, targetId, html);
+                 showToast('Appended successfully!');
                  dialog.remove();
              } catch (e) {
                  alert('Error: ' + e.message);
@@ -3422,21 +3597,59 @@
           }
 
           if (format === 'gdocs') {
-              try {
-                  const notes = allItems.map(item => ({ text: item.text, chatName: 'Visual Canvas Note', timestamp: Date.now(), comments: [] }));
-                  const onSuccess = () => {};
-                  chrome.storage.local.get(['navgpt_google_token'], (res) => {
-                      if (res.navgpt_google_token) {
-                          this.showGoogleDocsExportDialog(res.navgpt_google_token, notes, 'Canvas Export - ' + new Date().toLocaleDateString(), onSuccess);
-                      } else {
-                          this.showGoogleConnect((token) => {
-                              this.showGoogleDocsExportDialog(token, notes, 'Canvas Export - ' + new Date().toLocaleDateString(), onSuccess);
-                          });
-                      }
-                  });
-              } catch (e) { console.error(e); alert(e.message); }
-              return;
-          }
+               try {
+                   // For sidebar, use HTML content for formatted export
+                   let htmlContent = '';
+                   if (activeExportSource === 'sidebar') {
+                       const sidebarContent = overlay.querySelector('#cgpt-assistant-sidebar-content');
+                       if (sidebarContent) {
+                           // Use the same cleanHtmlForGoogleDocs logic
+                           const temp = document.createElement('div');
+                           temp.innerHTML = sidebarContent.innerHTML;
+                           
+                           // Clean HTML for Google Docs
+                           const cleanNode = (node) => {
+                               if (node.nodeType !== 1) return;
+                               node.removeAttribute('style');
+                               node.removeAttribute('class');
+                               node.removeAttribute('id');
+                               Array.from(node.attributes).forEach(attr => {
+                                   if (attr.name.startsWith('data-')) node.removeAttribute(attr.name);
+                               });
+                               Array.from(node.childNodes).forEach(child => cleanNode(child));
+                           };
+                           cleanNode(temp);
+                           
+                           // Remove empty blocks
+                           const blocks = Array.from(temp.querySelectorAll('p, div'));
+                           blocks.forEach(block => {
+                               if (!block.textContent.trim() && !block.querySelector('img, br')) block.remove();
+                           });
+                           
+                           htmlContent = temp.innerHTML;
+                       }
+                   }
+                   
+                   const notes = allItems.map(item => ({ 
+                       text: item.text, 
+                       html: activeExportSource === 'sidebar' ? htmlContent : item.html,
+                       chatName: 'Visual Canvas Note', 
+                       timestamp: Date.now(), 
+                       comments: [] 
+                   }));
+                   const onSuccess = () => {};
+                   chrome.storage.local.get(['navgpt_google_token'], (res) => {
+                       if (res.navgpt_google_token) {
+                           this.showGoogleDocsExportDialog(res.navgpt_google_token, notes, 'Canvas Export - ' + new Date().toLocaleDateString(), onSuccess);
+                       } else {
+                           this.showGoogleConnect((token) => {
+                               this.showGoogleDocsExportDialog(token, notes, 'Canvas Export - ' + new Date().toLocaleDateString(), onSuccess);
+                           });
+                       }
+                   });
+               } catch (e) { console.error(e); alert(e.message); }
+               return;
+           }
 
           if (format === 'image') {
               if (typeof html2canvas === 'undefined') {
@@ -3927,37 +4140,177 @@
              }
          });
 
-         if (activeExportSource === 'sidebar') {
-             const sidebarContent = overlay.querySelector('#cgpt-assistant-sidebar-content');
-             if (sidebarContent) {
-                 const text = sidebarContent.innerText;
-                 // Add as paragraph (Notion has 2000 char limit per block, might need splitting but for now simple)
-                 // Splitting simple approach:
-                 const chunks = text.match(/.{1,2000}/g) || [];
-                 chunks.forEach(chunk => {
-                     blocks.push({
-                         object: 'block',
-                         type: 'paragraph',
-                         paragraph: {
-                             rich_text: [{ type: 'text', text: { content: chunk } }]
-                         }
-                     });
-                 });
-             }
-             // Add Branding
-             blocks.push({
-                 object: 'block',
-                 type: 'paragraph',
-                 paragraph: {
-                     rich_text: [
-                         { type: 'text', text: { content: '\nGenerated by ' }, annotations: { color: 'gray' } },
-                         { type: 'text', text: { content: 'FlowSpace', link: { url: 'https://flowspace.app' } }, annotations: { bold: true, color: 'blue' } },
-                         { type: 'text', text: { content: ' - Visual Workspace for ChatGPT' }, annotations: { color: 'gray' } }
-                     ]
-                 }
-             });
-             return blocks;
-         }
+          if (activeExportSource === 'sidebar') {
+              const sidebarContent = overlay.querySelector('#cgpt-assistant-sidebar-content');
+              if (sidebarContent) {
+                  // Use same parsing logic as Flow Doc for formatted export
+                  const temp = document.createElement('div');
+                  temp.innerHTML = sidebarContent.innerHTML;
+                  
+                  // Local parseRichText function for sidebar export
+                  const parseRichText = (node, preserveWhitespace = false) => {
+                      const richText = [];
+                      
+                      const traverse = (n, style = {}) => {
+                          if (n.nodeType === 3) {
+                              let text = n.textContent;
+                              if (!preserveWhitespace) {
+                                  text = text.replace(/\s+/g, ' ');
+                              }
+                              if (text.length > 0) {
+                                  const last = richText[richText.length - 1];
+                                  const currentAnnotations = {
+                                      bold: style.bold || false,
+                                      italic: style.italic || false,
+                                      code: style.code || false,
+                                      strikethrough: false,
+                                      underline: style.underline || false,
+                                      color: 'default'
+                                  };
+                                  if (last && last.annotations.bold === currentAnnotations.bold && 
+                                      last.annotations.italic === currentAnnotations.italic &&
+                                      (last.text.content.length + text.length) < 2000) {
+                                      last.text.content += text;
+                                  } else {
+                                      richText.push({
+                                          type: 'text',
+                                          text: { content: text },
+                                          annotations: currentAnnotations
+                                      });
+                                  }
+                              }
+                          } else if (n.nodeType === 1) {
+                              const newStyle = { ...style };
+                              const tag = n.tagName.toLowerCase();
+                              if (tag === 'b' || tag === 'strong') newStyle.bold = true;
+                              if (tag === 'i' || tag === 'em') newStyle.italic = true;
+                              if (tag === 'code') newStyle.code = true;
+                              n.childNodes.forEach(c => traverse(c, newStyle));
+                          }
+                      };
+                      
+                      traverse(node);
+                      
+                      if (richText.length === 0) richText.push({ type: 'text', text: { content: '' } });
+                      
+                      if (!preserveWhitespace && richText.length > 0) {
+                          if (richText[0].text.content) richText[0].text.content = richText[0].text.content.trimStart();
+                          if (richText[richText.length - 1].text.content) richText[richText.length - 1].text.content = richText[richText.length - 1].text.content.trimEnd();
+                      }
+                      
+                      return richText;
+                  };
+                  
+                  // Recursive Block Builder (same as Flow Doc's buildWritingNotionBlocks)
+                  const nodeToBlocks = (node) => {
+                      const result = [];
+                      
+                      if (node.nodeType === 3) {
+                          let t = node.textContent.replace(/\s+/g, ' ').trim();
+                          if (t) {
+                              result.push({
+                                  object: 'block', type: 'paragraph',
+                                  paragraph: { rich_text: [{ type: 'text', text: { content: t } }] }
+                              });
+                          }
+                          return result;
+                      }
+                      
+                      if (node.nodeType !== 1) return [];
+                      
+                      const tag = node.tagName.toLowerCase();
+                      
+                      // Unwrap containers
+                      if (['div', 'section', 'main', 'article', 'cgpt-imported-block'].includes(tag)) {
+                          if (!node.querySelector('h1, h2, h3, p, ul, ol, blockquote, pre')) {
+                              const txt = node.textContent.replace(/\s+/g, ' ').trim();
+                              if (txt) {
+                                  result.push({
+                                      object: 'block', type: 'paragraph',
+                                      paragraph: { rich_text: parseRichText(node) }
+                                  });
+                              }
+                          } else {
+                              Array.from(node.childNodes).forEach(c => result.push(...nodeToBlocks(c)));
+                          }
+                          return result;
+                      }
+                      
+                      // Headings
+                      if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
+                          const type = tag === 'h1' ? 'heading_1' : (tag === 'h2' ? 'heading_2' : 'heading_3');
+                          result.push({
+                              object: 'block', type: type,
+                              [type]: { rich_text: parseRichText(node) }
+                          });
+                      }
+                      // Paragraph
+                      else if (tag === 'p') {
+                          const txt = node.textContent.trim();
+                          if (txt) {
+                              result.push({
+                                  object: 'block', type: 'paragraph',
+                                  paragraph: { rich_text: parseRichText(node) }
+                              });
+                          }
+                      }
+                      // Lists
+                      else if (tag === 'ul' || tag === 'ol') {
+                          const type = tag === 'ul' ? 'bulleted_list_item' : 'numbered_list_item';
+                          Array.from(node.children).forEach(li => {
+                              if (li.tagName.toLowerCase() === 'li') {
+                                  result.push({
+                                      object: 'block', type: type,
+                                      [type]: { rich_text: parseRichText(li) }
+                                  });
+                              }
+                          });
+                      }
+                      // Quote
+                      else if (tag === 'blockquote') {
+                          result.push({
+                              object: 'block', type: 'quote',
+                              quote: { rich_text: parseRichText(node) }
+                          });
+                      }
+                      // Code
+                      else if (tag === 'pre') {
+                          result.push({
+                              object: 'block', type: 'code',
+                              code: { rich_text: parseRichText(node, true), language: 'plain text' }
+                          });
+                      }
+                      // Fallback
+                      else {
+                          const txt = node.textContent.trim();
+                          if (txt) {
+                              result.push({
+                                  object: 'block', type: 'paragraph',
+                                  paragraph: { rich_text: parseRichText(node) }
+                              });
+                          }
+                      }
+                      return result;
+                  };
+                  
+                  Array.from(temp.childNodes).forEach(node => {
+                      blocks.push(...nodeToBlocks(node));
+                  });
+              }
+              // Add Branding
+              blocks.push({
+                  object: 'block',
+                  type: 'paragraph',
+                  paragraph: {
+                      rich_text: [
+                          { type: 'text', text: { content: '\nGenerated by ' }, annotations: { color: 'gray' } },
+                          { type: 'text', text: { content: 'FlowSpace', link: { url: 'https://flowspace.app' } }, annotations: { bold: true, color: 'blue' } },
+                          { type: 'text', text: { content: ' - Visual Workspace for ChatGPT' }, annotations: { color: 'gray' } }
+                      ]
+                  }
+              });
+              return blocks;
+          }
 
          const selectedSections = sections.filter(s => selectedSectionIds.has(s.id));
          
@@ -8485,21 +8838,26 @@ _Italic text_ with _underscores_`;
          };
          
          // Helpers
-         const buildHTML = () => {
-            let html = `<h1>${inputName.value}</h1>`;
-            notes.forEach(n => {
-                html += `<hr><h3>${n.chatName || 'Note'}</h3>`;
-                html += `<p style="color:#666; font-size:0.8em; margin-bottom:10px;">${new Date(n.timestamp).toLocaleString()}</p>`;
-                html += `<div style="margin-bottom:20px;">${this.simpleMarkdownToHtml(n.text)}</div>`;
-                if (n.comments && n.comments.length > 0) {
-                    html += `<div style="background:#f9f9f9; padding:10px; border-left:3px solid #ccc; margin-top:10px;"><b>Comments:</b><ul>`;
-                    n.comments.forEach(c => html += `<li>${(c || '').replace(/</g, "&lt;")}</li>`);
-                    html += `</ul></div>`;
-                }
-            });
-            html += `<br><br><hr><p style="text-align:center; color:#888; font-size:10px; margin-top:20px;">Generated by <b>FlowSpace</b> - Visual Workspace for ChatGPT</p>`;
-            return html;
-         };
+          const buildHTML = () => {
+             let html = `<h1>${inputName.value}</h1>`;
+             notes.forEach(n => {
+                 html += `<hr><h3>${n.chatName || 'Note'}</h3>`;
+                 html += `<p style="color:#666; font-size:0.8em; margin-bottom:10px;">${new Date(n.timestamp).toLocaleString()}</p>`;
+                 // Use html property if available (for formatted content), otherwise convert text
+                 if (n.html) {
+                     html += `<div style="margin-bottom:20px;">${n.html}</div>`;
+                 } else {
+                     html += `<div style="margin-bottom:20px;">${this.simpleMarkdownToHtml(n.text)}</div>`;
+                 }
+                 if (n.comments && n.comments.length > 0) {
+                     html += `<div style="background:#f9f9f9; padding:10px; border-left:3px solid #ccc; margin-top:10px;"><b>Comments:</b><ul>`;
+                     n.comments.forEach(c => html += `<li>${(c || '').replace(/</g, "&lt;")}</li>`);
+                     html += `</ul></div>`;
+                 }
+             });
+             html += `<br><br><hr><p style="text-align:center; color:#888; font-size:10px; margin-top:20px;">Generated by <b>FlowSpace</b> - Visual Workspace for ChatGPT</p>`;
+             return html;
+          };
          
          const buildPlainText = () => {
             let txt = '';
@@ -8571,21 +8929,21 @@ _Italic text_ with _underscores_`;
              });
          };
          
-         const appendDoc = (docId) => {
-             btnAppend.innerText = 'Appending...';
-             chrome.runtime.sendMessage({
-                 action: 'google_append', token, docId, text: buildPlainText()
-             }, (res) => {
-                 if (res && res.success) {
-                     dialog.remove();
-                     this.showToast('Appended successfully!');
-                     if (onSuccess) onSuccess();
-                 } else {
-                     btnAppend.innerText = 'Append';
-                     alert('Error: ' + (res?.error || 'Unknown'));
-                 }
-             });
-         };
+          const appendDoc = (docId) => {
+              btnAppend.innerText = 'Appending...';
+              chrome.runtime.sendMessage({
+                  action: 'google_append', token, docId, htmlContent: buildHTML()
+              }, (res) => {
+                  if (res && res.success) {
+                      dialog.remove();
+                      this.showToast('Appended successfully!');
+                      if (onSuccess) onSuccess();
+                  } else {
+                      btnAppend.innerText = 'Append';
+                      alert('Error: ' + (res?.error || 'Unknown'));
+                  }
+              });
+          };
          
          btnCreate.onclick = () => createDoc(null);
     }
