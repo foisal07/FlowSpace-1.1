@@ -96,6 +96,297 @@
                 });
             });
         });
+        
+        // Listen for export content events (from edit mode)
+        document.addEventListener('cgpt-export-content', (e) => {
+            const { text, html } = e.detail;
+            if (!html && !text) return;
+            
+            // Show export menu with options
+            this.showQuickExportMenu(text, html);
+        });
+    }
+
+    showQuickExportMenu(text, html) {
+        const isDark = document.documentElement.classList.contains('dark');
+        const self = this;
+        
+        // Remove existing menu if any
+        const existing = document.querySelector('.cgpt-quick-export-menu');
+        if (existing) existing.remove();
+        
+        const menu = document.createElement('div');
+        menu.className = 'cgpt-quick-export-menu';
+        menu.style.cssText = `
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: ${isDark ? '#2d2d30' : '#fff'};
+            border: 1px solid ${isDark ? '#444' : '#ddd'};
+            border-radius: 12px;
+            padding: 16px;
+            z-index: 2147483647;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            min-width: 200px;
+        `;
+        
+        menu.innerHTML = `
+            <div style="font-size: 14px; font-weight: 600; margin-bottom: 12px; color: ${isDark ? '#eee' : '#333'};">Export to</div>
+            <button class="cgpt-export-notion" style="width: 100%; padding: 10px; margin-bottom: 8px; background: ${isDark ? '#3a3a3a' : '#f5f5f5'}; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 8px; color: ${isDark ? '#eee' : '#333'};">
+                <span style="font-size: 16px;">📓</span> Notion
+            </button>
+            <button class="cgpt-export-gdocs" style="width: 100%; padding: 10px; margin-bottom: 8px; background: ${isDark ? '#3a3a3a' : '#f5f5f5'}; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 8px; color: ${isDark ? '#eee' : '#333'};">
+                <span style="font-size: 16px;">📄</span> Google Docs
+            </button>
+            <button class="cgpt-export-cancel" style="width: 100%; padding: 8px; background: none; border: none; color: ${isDark ? '#888' : '#666'}; cursor: pointer; font-size: 12px;">Cancel</button>
+        `;
+        
+        document.body.appendChild(menu);
+        
+        // Notion export - reuse Flow Doc's exact popup dialog
+        menu.querySelector('.cgpt-export-notion').onclick = () => {
+            menu.remove();
+            // Set writingContent and writingTitle for the global build function
+            this.writingTitle = 'Edited Message';
+            this.writingContent = html || text.replace(/\n/g, '<br>');
+            
+            // Use Flow Doc's exposed dialogs
+            chrome.storage.local.get(['navgpt_notion_token', 'navgpt_notion_workspace'], (result) => {
+                const token = result.navgpt_notion_token;
+                if (!token) {
+                    // Show Flow Doc's connect dialog
+                    if (window.showWritingNotionConnectDialog) {
+                        window.showWritingNotionConnectDialog();
+                    } else {
+                        alert('Please open Flow Doc first to connect Notion.');
+                    }
+                } else {
+                    // Show Flow Doc's page select dialog
+                    if (window.showWritingNotionPageSelectDialog) {
+                        window.showWritingNotionPageSelectDialog(token, result.navgpt_notion_workspace || 'Notion');
+                    } else {
+                        alert('Please open Flow Doc first to export to Notion.');
+                    }
+                }
+            });
+        };
+        
+        // Google Docs export - reuse Flow Doc's exact popup dialog
+        menu.querySelector('.cgpt-export-gdocs').onclick = () => {
+            menu.remove();
+            // Set writingContent and writingTitle for the dialog to use
+            this.writingTitle = 'Edited Message';
+            this.writingContent = html || text.replace(/\n/g, '<br>');
+            
+            // Use Flow Doc's exposed dialogs
+            chrome.storage.local.get(['navgpt_google_token'], (res) => {
+                if (res.navgpt_google_token) {
+                    // Show Flow Doc's Google Docs select dialog
+                    if (window.showWritingGoogleDocsSelectDialog) {
+                        window.showWritingGoogleDocsSelectDialog(res.navgpt_google_token);
+                    } else {
+                        alert('Please open Flow Doc first to export to Google Docs.');
+                    }
+                } else {
+                    // Show Flow Doc's connect dialog
+                    if (window.showWritingGoogleDocsConnectDialog) {
+                        window.showWritingGoogleDocsConnectDialog();
+                    } else {
+                        alert('Please open Flow Doc first to connect Google Docs.');
+                    }
+                }
+            });
+        };
+        
+        // Cancel
+        menu.querySelector('.cgpt-export-cancel').onclick = () => menu.remove();
+        
+        // Close on click outside
+        setTimeout(() => {
+            document.addEventListener('click', function closeMenu(e) {
+                if (!menu.contains(e.target)) {
+                    menu.remove();
+                    document.removeEventListener('click', closeMenu);
+                }
+            });
+        }, 100);
+    }
+
+    triggerNotionExportForContent(html, text) {
+        // Build Notion blocks from HTML content
+        const temp = document.createElement('div');
+        temp.innerHTML = html || text.replace(/\n/g, '<br>');
+        
+        const blocks = [];
+        
+        // Simple parseRichText for inline formatting
+        const parseRichText = (node) => {
+            const result = [];
+            const traverse = (n, style = {}) => {
+                if (n.nodeType === 3) {
+                    let t = n.textContent.replace(/\s+/g, ' ');
+                    if (t) {
+                        result.push({
+                            type: 'text',
+                            text: { content: t },
+                            annotations: {
+                                bold: style.bold || false,
+                                italic: style.italic || false,
+                                code: style.code || false,
+                                strikethrough: false,
+                                underline: false,
+                                color: 'default'
+                            }
+                        });
+                    }
+                } else if (n.nodeType === 1) {
+                    const newStyle = { ...style };
+                    const tag = n.tagName.toLowerCase();
+                    if (tag === 'b' || tag === 'strong') newStyle.bold = true;
+                    if (tag === 'i' || tag === 'em') newStyle.italic = true;
+                    if (tag === 'code') newStyle.code = true;
+                    n.childNodes.forEach(c => traverse(c, newStyle));
+                }
+            };
+            traverse(node);
+            if (result.length === 0) result.push({ type: 'text', text: { content: '' } });
+            return result;
+        };
+        
+        // Process nodes into blocks
+        const processNode = (node) => {
+            if (node.nodeType === 3) {
+                const t = node.textContent.trim();
+                if (t) {
+                    blocks.push({ object: 'block', type: 'paragraph', paragraph: { rich_text: [{ type: 'text', text: { content: t } }] } });
+                }
+                return;
+            }
+            if (node.nodeType !== 1) return;
+            
+            const tag = node.tagName.toLowerCase();
+            
+            if (['div', 'span', 'section'].includes(tag)) {
+                node.childNodes.forEach(c => processNode(c));
+                return;
+            }
+            
+            if (tag === 'h1') blocks.push({ object: 'block', type: 'heading_1', heading_1: { rich_text: parseRichText(node) } });
+            else if (tag === 'h2') blocks.push({ object: 'block', type: 'heading_2', heading_2: { rich_text: parseRichText(node) } });
+            else if (tag === 'h3') blocks.push({ object: 'block', type: 'heading_3', heading_3: { rich_text: parseRichText(node) } });
+            else if (tag === 'p') {
+                const t = node.textContent.trim();
+                if (t) blocks.push({ object: 'block', type: 'paragraph', paragraph: { rich_text: parseRichText(node) } });
+            }
+            else if (tag === 'ul' || tag === 'ol') {
+                const type = tag === 'ul' ? 'bulleted_list_item' : 'numbered_list_item';
+                node.querySelectorAll('li').forEach(li => {
+                    blocks.push({ object: 'block', type, [type]: { rich_text: parseRichText(li) } });
+                });
+            }
+            else if (tag === 'pre') {
+                blocks.push({ object: 'block', type: 'code', code: { rich_text: parseRichText(node), language: 'plain text' } });
+            }
+            else if (tag === 'blockquote') {
+                blocks.push({ object: 'block', type: 'quote', quote: { rich_text: parseRichText(node) } });
+            }
+            else {
+                const t = node.textContent.trim();
+                if (t) blocks.push({ object: 'block', type: 'paragraph', paragraph: { rich_text: parseRichText(node) } });
+            }
+        };
+        
+        temp.childNodes.forEach(n => processNode(n));
+        
+        if (blocks.length === 0) {
+            blocks.push({ object: 'block', type: 'paragraph', paragraph: { rich_text: [{ type: 'text', text: { content: text || '' } }] } });
+        }
+        
+        // Now show Notion page select dialog
+        this.showNotionPageSelectForBlocks(blocks);
+    }
+
+    showNotionPageSelectForBlocks(blocks) {
+        const isDark = document.documentElement.classList.contains('dark');
+        const dialog = document.createElement('div');
+        dialog.style.cssText = `position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:${isDark ? '#2d2d30' : '#fff'}; padding:24px; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,0.4); z-index:2147483647; width:400px; border:1px solid ${isDark ? '#444' : '#ddd'}; font-family:-apple-system, sans-serif; display:flex; flex-direction:column; max-height:70vh; color:${isDark ? '#eee' : '#333'};`;
+        
+        dialog.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                <span style="font-size:16px; font-weight:600;">Export to Notion</span>
+                <button id="cgpt-notion-exp-close" style="background:none; border:none; cursor:pointer; font-size:20px; color:inherit;">&times;</button>
+            </div>
+            <div id="cgpt-notion-exp-list" style="flex:1; overflow-y:auto; min-height:150px; max-height:300px; margin-bottom:16px;">
+                <div style="padding:20px; text-align:center;">Loading pages...</div>
+            </div>
+            <button id="cgpt-notion-exp-btn" disabled style="padding:10px; background:${isDark ? '#444' : '#eee'}; color:${isDark ? '#888' : '#999'}; border:none; border-radius:6px; font-weight:500; cursor:not-allowed;">Select a page</button>
+        `;
+        
+        document.body.appendChild(dialog);
+        
+        const list = dialog.querySelector('#cgpt-notion-exp-list');
+        const exportBtn = dialog.querySelector('#cgpt-notion-exp-btn');
+        let selectedPageId = null;
+        
+        dialog.querySelector('#cgpt-notion-exp-close').onclick = () => dialog.remove();
+        
+        chrome.storage.local.get(['navgpt_notion_token'], (result) => {
+            const token = result.navgpt_notion_token;
+            chrome.runtime.sendMessage({ action: 'notion_search', token, query: '' }, (res) => {
+                if (res && res.success && res.data) {
+                    list.innerHTML = '';
+                    res.data.forEach(page => {
+                        const title = page.title || 'Untitled';
+                        const icon = page.icon?.emoji || '📄';
+                        const item = document.createElement('div');
+                        item.style.cssText = `padding:10px; border-radius:6px; cursor:pointer; margin-bottom:4px; background:${isDark ? '#3a3a3a' : '#f5f5f5'}; font-size:13px; display:flex; align-items:center; gap:8px;`;
+                        item.innerHTML = `<span>${icon}</span><span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${title}</span>`;
+                        item.onclick = () => {
+                            list.querySelectorAll('div').forEach(d => { d.style.background = isDark ? '#3a3a3a' : '#f5f5f5'; d.style.color = ''; });
+                            item.style.background = '#3b82f6';
+                            item.style.color = '#fff';
+                            selectedPageId = page.id;
+                            exportBtn.disabled = false;
+                            exportBtn.style.background = '#10a37f';
+                            exportBtn.style.color = '#fff';
+                            exportBtn.style.cursor = 'pointer';
+                            exportBtn.textContent = 'Export';
+                        };
+                        list.appendChild(item);
+                    });
+                    if (res.data.length === 0) {
+                        list.innerHTML = '<div style="padding:20px; text-align:center; color:#888;">No pages found</div>';
+                    }
+                } else {
+                    list.innerHTML = '<div style="padding:20px; text-align:center; color:#f66;">Error loading pages</div>';
+                }
+            });
+        });
+        
+        exportBtn.onclick = () => {
+            if (!selectedPageId) return;
+            exportBtn.textContent = 'Exporting...';
+            exportBtn.disabled = true;
+            
+            chrome.storage.local.get(['navgpt_notion_token'], (result) => {
+                chrome.runtime.sendMessage({ 
+                    action: 'notion_append', 
+                    token: result.navgpt_notion_token, 
+                    blockId: selectedPageId, 
+                    children: blocks 
+                }, (res) => {
+                    if (res && res.success) {
+                        dialog.remove();
+                        this.showToast('Exported to Notion!');
+                    } else {
+                        alert('Export failed: ' + (res?.error || 'Unknown'));
+                        exportBtn.textContent = 'Export';
+                        exportBtn.disabled = false;
+                    }
+                });
+            });
+        };
     }
 
     // ---------- Shadow host & UI ----------
@@ -155,14 +446,10 @@
           <line x1="3" y1="18" x2="3.01" y2="18"></line>
         </svg>`;
       
-      // Saved Notes -> File Text
+      // Saved Notes -> Bookmark
       const svgNote = `
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-          <polyline points="14 2 14 8 20 8"></polyline>
-          <line x1="16" y1="13" x2="8" y2="13"></line>
-          <line x1="16" y1="17" x2="8" y2="17"></line>
-          <polyline points="10 9 9 9 8 9"></polyline>
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
         </svg>`;
       
       // Chat History -> Clock
@@ -185,11 +472,14 @@
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
         </svg>`;
-      // Writing Doc -> Pen/Edit
+      // Writing Doc -> Doc Write
       const svgWriting = `
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"></path>
+          <path d="M14 2v6h6"></path>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+          <line x1="10" y1="9" x2="8" y2="9"></line>
         </svg>`;
 
       // Order: Visual Canvas, Saved Notes, Chat Manager, Chat History, Writing Doc, Chat Outline
@@ -2147,8 +2437,10 @@
           sendBtn.title = 'Create Sticky Note in Visual Canvas';
           // Use File+Plus icon instead of Paper Plane to match Visual Canvas Stickies
           sendBtn.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
-               <path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z"></path>
-               <path d="M14 3v5h5M16 13H8M16 17H8M10 9H8"></path>
+               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"></path>
+               <path d="M14 2v6h6"></path>
+               <line x1="12" y1="18" x2="12" y2="12"></line>
+               <line x1="9" y1="15" x2="15" y2="15"></line>
           </svg>`;
           sendBtn.style.cssText = `
             display: flex; align-items: center; justify-content: center;
@@ -2245,7 +2537,7 @@
           // Save Note Button
           const saveBtn = document.createElement('button');
           saveBtn.title = 'Save to Notes';
-          saveBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>`;
+          saveBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>`;
           saveBtn.style.cssText = `
             display: flex; align-items: center; justify-content: center;
             width: 32px; height: 32px;
@@ -2912,8 +3204,10 @@
         <div style="position:absolute; top:20px; left:50%; transform:translateX(-50%); z-index:100; display:flex; gap:8px; background:${isDark ? '#2d2d30' : '#fff'}; border:1px solid ${isDark ? '#444' : '#ddd'}; border-radius:8px; padding:4px; box-shadow:0 2px 10px rgba(0,0,0,0.1);">
            <button id="cgpt-v-add-sticky" title="Create Sticky Note" style="padding:6px; background:none; border:none; cursor:pointer; color:inherit; border-radius:4px; display:flex; align-items:center; justify-content:center;">
                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                   <path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z"></path>
-                   <path d="M14 3v5h5M16 13H8M16 17H8M10 9H8"></path>
+                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"></path>
+                   <path d="M14 2v6h6"></path>
+                   <line x1="12" y1="18" x2="12" y2="12"></line>
+                   <line x1="9" y1="15" x2="15" y2="15"></line>
                </svg>
            </button>
            <div style="width:1px; height:16px; background:${isDark ? '#444' : '#ddd'}; margin:0 2px;"></div>
@@ -3056,8 +3350,10 @@
         <div id="cgpt-v-text-menu" style="display:none; position:fixed; z-index:10050; background:${isDark ? '#2d2d30' : '#fff'}; border:1px solid ${isDark ? '#444' : '#ddd'}; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,0.2); padding:4px;">
            <button id="cgpt-v-make-sticky" title="Create Sticky Note" style="padding:8px; background:none; border:none; cursor:pointer; color:inherit; border-radius:4px; display:flex; align-items:center; gap:6px; font-size:13px;">
                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
-                 <path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/>
-                 <path d="M14 3v5h5M16 13H8M16 17H8M10 9H8"/>
+                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/>
+                 <path d="M14 2v6h6"/>
+                 <line x1="12" y1="18" x2="12" y2="12"/>
+                 <line x1="9" y1="15" x2="15" y2="15"/>
                </svg>
                <span>Make Sticky Note</span>
            </button>
@@ -5409,7 +5705,7 @@ _Italic text_ with _underscores_`;
                    
                    // Save to Notes
                    const saveBtn = document.createElement('button');
-                   saveBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>`;
+                   saveBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>`;
                    saveBtn.title = 'Save to Notes';
                    saveBtn.style.cssText = `display:flex; align-items:center; justify-content:center; width:32px; height:32px; border:none; border-radius:6px; background:transparent; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;`;
                    saveBtn.onmouseenter = () => { saveBtn.style.background = isDark ? '#444' : '#f0f0f0'; saveBtn.style.color = isDark ? '#fff' : '#333'; };
@@ -5417,7 +5713,7 @@ _Italic text_ with _underscores_`;
                    
                    // Create Sticky
                    const stickyBtn = document.createElement('button');
-                   stickyBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>`;
+                   stickyBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"></path><path d="M14 2v6h6"></path><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>`;
                    stickyBtn.title = 'Create Sticky Note';
                    stickyBtn.style.cssText = `display:flex; align-items:center; justify-content:center; width:32px; height:32px; border:none; border-radius:6px; background:transparent; color:${isDark ? '#aaa' : '#666'}; cursor:pointer;`;
                    stickyBtn.onmouseenter = () => { stickyBtn.style.background = isDark ? '#444' : '#f0f0f0'; stickyBtn.style.color = isDark ? '#fff' : '#333'; };
@@ -11410,13 +11706,13 @@ _Italic text_ with _underscores_`;
       const saveBtn = document.createElement('button');
       saveBtn.className = 'cgpt-sel-btn';
       saveBtn.title = 'Save to Notes';
-      saveBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>`;
+      saveBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>`;
       
       // Create Sticky button
       const stickyBtn = document.createElement('button');
       stickyBtn.className = 'cgpt-sel-btn';
       stickyBtn.title = 'Create Sticky Note';
-      stickyBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>`;
+      stickyBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"></path><path d="M14 2v6h6"></path><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>`;
 
       // Common button styles
       [sendBtn, saveBtn, stickyBtn].forEach(btn => {

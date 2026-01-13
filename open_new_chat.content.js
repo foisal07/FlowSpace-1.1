@@ -54,8 +54,8 @@
           </button>
           <div class="cgpt-pop-divider"></div>
           <button class="cgpt-open-btn" id="cgpt-btn-save-note" title="Save note" aria-label="Save note">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-              <path d="M19 3H5a2 2 0 0 0-2 2v14l4-4h12a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-3 6H8V7h8v2zm0 4H8v-2h8v2z"/>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
             </svg>
             <span class="cgpt-open-tooltip">Save note</span>
           </button>

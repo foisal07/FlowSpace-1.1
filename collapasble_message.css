@@ -101,3 +101,42 @@
 .cgpt-collapsed-wrap + * [aria-label*='Bad'] {
   display: none !important;
 }
+
+/* Edit button specific styles */
+.cgpt-edit-btn:hover {
+  background: rgba(59, 130, 246, 0.2) !important;
+  color: #3b82f6;
+}
+
+.cgpt-edit-btn svg {
+  stroke: currentColor;
+  fill: none !important;
+}
+
+/* Flow Doc button SVG should use stroke, not fill */
+.cgpt-flow-doc-btn svg {
+  stroke: currentColor;
+  fill: none !important;
+}
+
+/* Edit mode indicator */
+.cgpt-edit-mode {
+  position: relative;
+}
+
+/* Edit toolbar button hover effects */
+.cgpt-edit-save-btn:hover {
+  background: #0e9170 !important;
+}
+
+.cgpt-edit-cancel-btn:hover {
+  background: #555 !important;
+}
+
+.cgpt-edit-flowdoc-btn:hover {
+  background: #2563eb !important;
+}
+
+.cgpt-edit-export-btn:hover {
+  background: #7c3aed !important;
+}

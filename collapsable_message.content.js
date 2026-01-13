@@ -161,17 +161,14 @@
     btn.setAttribute("aria-label", "Send to Flow Doc");
     btn.setAttribute("title", "Send to Flow Doc");
     
-    // Override styles to look more like a standalone icon if needed, 
-    // or just rely on the new SVG. User said "not a button" -> implies no text label, maybe specific styling.
-    // I will remove the text span.
-    // SVG: File with Text Lines
+    // SVG: Document write icon (matching sidebar Flow Doc icon)
     btn.innerHTML = `
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-        <polyline points="14 2 14 8 20 8"></polyline>
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"></path>
+        <path d="M14 2v6h6"></path>
         <line x1="16" y1="13" x2="8" y2="13"></line>
         <line x1="16" y1="17" x2="8" y2="17"></line>
-        <polyline points="10 9 9 9 8 9"></polyline>
+        <line x1="10" y1="9" x2="8" y2="9"></line>
       </svg>
     `;
     // Add specific style to remove padding/bg if they really want just the icon
@@ -203,6 +200,181 @@
     });
     
     return btn;
+  }
+
+  function createEditButton(el, container) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cgpt-edit-btn " + BTN_CLASS;
+    btn.setAttribute("aria-label", "Edit message");
+    btn.setAttribute("title", "Edit message");
+    
+    // Pencil icon SVG
+    btn.innerHTML = `
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+      </svg>
+    `;
+    
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      // Toggle edit mode
+      if (el.classList.contains('cgpt-edit-mode')) {
+        disableEditMode(el, container, true); // Keep changes when toggling off
+      } else {
+        enableEditMode(el, container);
+      }
+    });
+    
+    return btn;
+  }
+
+  function enableEditMode(el, container) {
+    // Check if already in edit mode
+    if (el.classList.contains('cgpt-edit-mode')) return;
+    
+    // Store original content for cancel
+    const contentArea = el.querySelector('.markdown, .prose, [data-testid*="message"]') || el;
+    el._originalContent = contentArea.innerHTML;
+    el.classList.add('cgpt-edit-mode');
+    
+    // Make edit button green to show active state
+    const editBtn = container.querySelector('.cgpt-edit-btn');
+    if (editBtn) {
+      editBtn.style.background = '#10a37f';
+      editBtn.style.color = 'white';
+    }
+    
+    // Make content editable with green border
+    contentArea.setAttribute('contenteditable', 'true');
+    contentArea.style.outline = '2px solid #10a37f';
+    contentArea.style.borderRadius = '8px';
+    contentArea.style.padding = '12px';
+    contentArea.style.minHeight = '100px';
+    contentArea.focus();
+    
+    // Send to Flow Doc button - add inline to container
+    const flowDocBtn = document.createElement('button');
+    flowDocBtn.className = 'cgpt-edit-flowdoc-btn ' + BTN_CLASS;
+    flowDocBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+      </svg>
+      <span>Send to Flow Doc</span>
+    `;
+    flowDocBtn.style.cssText = `
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: #3b82f6;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+    `;
+    flowDocBtn.onclick = (e) => {
+      e.stopPropagation();
+      // Get current edited content
+      const html = contentArea.innerHTML;
+      const text = contentArea.innerText;
+      
+      // Strip emojis
+      const cleanHtml = html.replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g, '');
+      const cleanText = text.replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g, '');
+      
+      document.dispatchEvent(new CustomEvent('cgpt-send-to-flow-doc', { 
+        detail: { text: cleanText, html: cleanHtml }
+      }));
+      
+      // Exit edit mode but keep changes
+      disableEditMode(el, container, true);
+    };
+    
+    // Export button - add inline to container
+    const exportBtn = document.createElement('button');
+    exportBtn.className = 'cgpt-edit-export-btn ' + BTN_CLASS;
+    exportBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
+      </svg>
+      <span>Export</span>
+    `;
+    exportBtn.style.cssText = `
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: #8b5cf6;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+    `;
+    exportBtn.onclick = (e) => {
+      e.stopPropagation();
+      // Get current edited content
+      const html = contentArea.innerHTML;
+      const text = contentArea.innerText;
+      
+      // Strip emojis
+      const cleanHtml = html.replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g, '');
+      const cleanText = text.replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g, '');
+      
+      // Dispatch export event - the floating menu will handle showing export dialog
+      document.dispatchEvent(new CustomEvent('cgpt-export-content', { 
+        detail: { text: cleanText, html: cleanHtml }
+      }));
+      
+      // Exit edit mode but keep changes
+      disableEditMode(el, container, true);
+    };
+    
+    // Add buttons inline to container (next to edit button)
+    container.appendChild(flowDocBtn);
+    container.appendChild(exportBtn);
+  }
+
+  function disableEditMode(el, container, save) {
+    if (!el.classList.contains('cgpt-edit-mode')) return;
+    
+    const contentArea = el.querySelector('.markdown, .prose, [data-testid*="message"]') || el;
+    
+    if (!save && el._originalContent) {
+      // Restore original content
+      contentArea.innerHTML = el._originalContent;
+    }
+    
+    // Reset edit button style
+    const editBtn = container.querySelector('.cgpt-edit-btn');
+    if (editBtn) {
+      editBtn.style.background = '';
+      editBtn.style.color = '';
+    }
+    
+    // Remove edit mode
+    contentArea.removeAttribute('contenteditable');
+    contentArea.style.outline = '';
+    contentArea.style.borderRadius = '';
+    contentArea.style.padding = '';
+    contentArea.style.minHeight = '';
+    el.classList.remove('cgpt-edit-mode');
+    delete el._originalContent;
+    
+    // Remove inline edit buttons
+    const flowDocBtn = container.querySelector('.cgpt-edit-flowdoc-btn');
+    if (flowDocBtn) flowDocBtn.remove();
+    const exportBtn = container.querySelector('.cgpt-edit-export-btn');
+    if (exportBtn) exportBtn.remove();
   }
 
   function buildPreviewText(el) {
@@ -252,6 +424,10 @@
     
     const flowBtn = createFlowDocButton(el);
     container.appendChild(flowBtn);
+    
+    const editBtn = createEditButton(el, container);
+    container.appendChild(editBtn);
+    
     // Add preview holder (hidden by default)
     const preview = document.createElement("div");
     preview.className = PREVIEW_CLASS;
