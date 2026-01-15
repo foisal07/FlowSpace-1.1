@@ -3933,7 +3933,13 @@
                        timestamp: undefined, 
                        comments: [] 
                    }));
-                   const onSuccess = () => {};
+                   const onSuccess = () => {
+                       showToast('Exported successfully!', 3000);
+                       selectedManualIds.clear();
+                       selectedSectionIds.clear();
+                       renderManualCards();
+                       renderSections();
+                   };
                    const exportDocTitle = `${baseTitle} - ${date}`;
 
                    chrome.storage.local.get(['navgpt_google_token'], (res) => {
@@ -4016,7 +4022,11 @@
                   a.href = url;
                   a.download = `FlowSpace_Canvas_${new Date().toISOString().slice(0,10)}.png`;
                   a.click();
-                  showToast('Image exported successfully!');
+                   showToast('Image exported successfully!');
+                   selectedManualIds.clear();
+                   selectedSectionIds.clear();
+                   renderManualCards();
+                   renderSections();
               }).catch(err => {
                   console.error(err);
                   showToast('Export failed: ' + err.message);
@@ -4342,6 +4352,10 @@
                  const blocks = buildNotionBlocks(); // From current context
                  await NotionAPI.appendBlocks(token, selectedPageId, blocks);
                  if(typeof showToast === 'function') showToast('Exported successfully!', 3000);
+                 selectedManualIds.clear();
+                 selectedSectionIds.clear();
+                 renderManualCards();
+                 renderSections();
                  dialog.remove();
              } catch (e) {
                  alert('Export failed: ' + e.message);
@@ -4358,6 +4372,10 @@
                  const chatTitle = (document.title || "Infinite Canvas").replace(' - ChatGPT', '');
                  await NotionAPI.createPage(token, selectedPageId, selectedPageType, chatTitle, blocks);
                  if(typeof showToast === 'function') showToast('Page created!', 3000);
+                 selectedManualIds.clear();
+                 selectedSectionIds.clear();
+                 renderManualCards();
+                 renderSections();
                  dialog.remove();
              } catch (e) {
                  alert('Export failed: ' + e.message);
@@ -4631,8 +4649,32 @@
              return 'gray_background';
          };
 
-         if (selectedSections.length > 0) {
-              // 1. Export grouped by section
+          const hasManualSelection = typeof selectedManualIds !== 'undefined' && selectedManualIds.size > 0;
+
+          if (hasManualSelection) {
+               // 0. Export ONLY selected cards (Ungrouped)
+               const cardsToExport = manualCards.filter(c => selectedManualIds.has(c.id));
+               cardsToExport.sort((a, b) => (a.y - b.y) || (a.x - b.x));
+
+               cardsToExport.forEach(card => {
+                   // Spacer for spacing
+                   blocks.push({
+                       object: 'block',
+                       type: 'paragraph',
+                       paragraph: { rich_text: [{ type: 'text', text: { content: '\u00A0' } }] }
+                   });
+                   blocks.push({
+                       object: 'block',
+                       type: 'callout',
+                       callout: {
+                           rich_text: [{ type: 'text', text: { content: (card.text || '').replace(/<br\s*\/?>/gi, '\n') } }],
+                           color: getNotionColor(card.bg)
+                       }
+                   });
+               });
+
+          } else if (selectedSections.length > 0) {
+               // 1. Export grouped by section
               const processedCardIds = new Set();
 
               selectedSections.forEach(section => {
@@ -6843,6 +6885,8 @@ _Italic text_ with _underscores_`;
                    if(pal) pal.style.opacity = '1';
                    const sendBtn = card.querySelector('.send-to-chat-btn');
                    if(sendBtn) sendBtn.style.opacity = '1';
+                   const docBtn = card.querySelector('.send-to-doc-btn');
+                   if(docBtn) docBtn.style.opacity = '1';
                    const saveNoteBtn = card.querySelector('.save-note-btn');
                    if(saveNoteBtn) saveNoteBtn.style.opacity = '1';
                    const selBtn = card.querySelector('.card-select-btn');
@@ -6857,6 +6901,8 @@ _Italic text_ with _underscores_`;
                    if(pal) pal.style.opacity = '0';
                    const sendBtn = card.querySelector('.send-to-chat-btn');
                    if(sendBtn) sendBtn.style.opacity = '0';
+                   const docBtn = card.querySelector('.send-to-doc-btn');
+                   if(docBtn) docBtn.style.opacity = '0';
                    const saveNoteBtn = card.querySelector('.save-note-btn');
                    if(saveNoteBtn) saveNoteBtn.style.opacity = '0';
                    const selBtn = card.querySelector('.card-select-btn');
@@ -6964,11 +7010,38 @@ _Italic text_ with _underscores_`;
                       <div style="width:14px; height:14px; border-radius:50%; background:linear-gradient(135deg, #FF9D9D, #FFF59D, #9DFFB3);"></div>
                   </button>
                   
+                  <!-- Send to Flow Doc Button (Sticky Only) -->
+                  <button class="send-to-doc-btn" title="Send to Flow Doc" style="
+                      position: absolute; 
+                      top: 4px; 
+                      right: 88px; 
+                      background: rgba(0,0,0,0.1); 
+                      border: none; 
+                      cursor: pointer; 
+                      color: #444; 
+                      border-radius: 50%; 
+                      width: 24px; 
+                      height: 24px; 
+                      display: flex; 
+                      align-items: center; 
+                      justify-content: center;
+                      opacity: 0;
+                      transition: opacity 0.2s;
+                  ">
+                      <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="16" y1="13" x2="8" y2="13"></line>
+                        <line x1="16" y1="17" x2="8" y2="17"></line>
+                        <polyline points="10 9 9 9 8 9"></polyline>
+                      </svg>
+                  </button>
+
                   <!-- Send to Chat Button (Sticky Only) -->
                   <button class="send-to-chat-btn" title="Send to Chat" style="
                       position: absolute; 
                       top: 4px; 
-                      right: 116px; 
+                      right: 144px; 
                       background: rgba(0,0,0,0.1); 
                       border: none; 
                       cursor: pointer; 
@@ -6992,7 +7065,7 @@ _Italic text_ with _underscores_`;
                   <button class="save-note-btn" title="Save to Notes" style="
                       position: absolute; 
                       top: 4px; 
-                      right: 88px; 
+                      right: 116px; 
                       background: rgba(0,0,0,0.1); 
                       border: none; 
                       cursor: pointer; 
@@ -7179,6 +7252,19 @@ _Italic text_ with _underscores_`;
                    });
                }
                
+               // Send to Flow Doc Logic
+               const sendDocBtn = card.querySelector('.send-to-doc-btn');
+               if (sendDocBtn) {
+                   sendDocBtn.addEventListener('click', (e) => {
+                       e.stopPropagation();
+                       const noteText = (data.text || '').replace(/<br\s*\/?>/gi, '\n');
+                       document.dispatchEvent(new CustomEvent('cgpt-send-to-flow-doc', { 
+                           detail: { text: noteText, html: data.text }
+                       }));
+                       showToast('Sent to Flow Doc');
+                   });
+               }
+
                // Send to Chat Logic
                const sendChatBtn = card.querySelector('.send-to-chat-btn');
                if (sendChatBtn) {
