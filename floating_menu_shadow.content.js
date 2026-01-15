@@ -3929,17 +3929,19 @@
                    const notes = allItems.map(item => ({ 
                        text: item.text, 
                        html: activeExportSource === 'sidebar' ? htmlContent : item.html,
-                       chatName: 'Visual Canvas Note', 
-                       timestamp: Date.now(), 
+                       chatName: '', 
+                       timestamp: undefined, 
                        comments: [] 
                    }));
                    const onSuccess = () => {};
+                   const exportDocTitle = `${baseTitle} - ${date}`;
+
                    chrome.storage.local.get(['navgpt_google_token'], (res) => {
                        if (res.navgpt_google_token) {
-                           this.showGoogleDocsExportDialog(res.navgpt_google_token, notes, 'Canvas Export - ' + new Date().toLocaleDateString(), onSuccess);
+                           this.showGoogleDocsExportDialog(res.navgpt_google_token, notes, exportDocTitle, onSuccess);
                        } else {
                            this.showGoogleConnect((token) => {
-                               this.showGoogleDocsExportDialog(token, notes, 'Canvas Export - ' + new Date().toLocaleDateString(), onSuccess);
+                               this.showGoogleDocsExportDialog(token, notes, exportDocTitle, onSuccess);
                            });
                        }
                    });
@@ -4589,6 +4591,13 @@
                       return result;
                   };
                   
+                  // Spacer for top spacing
+                  blocks.push({
+                      object: 'block',
+                      type: 'paragraph',
+                      paragraph: { rich_text: [{ type: 'text', text: { content: '\u00A0' } }] }
+                  });
+
                   Array.from(temp.childNodes).forEach(node => {
                       blocks.push(...nodeToBlocks(node));
                   });
@@ -4610,6 +4619,18 @@
 
          const selectedSections = sections.filter(s => selectedSectionIds.has(s.id));
          
+         // Map canvas colors to Notion colors
+         const getNotionColor = (color) => {
+             if (!color) return 'gray_background';
+             // Visual canvas colors: yellow, blue, green, pink, purple, gray
+             if (color.includes('yellow')) return 'yellow_background';
+             if (color.includes('blue')) return 'blue_background';
+             if (color.includes('green')) return 'green_background';
+             if (color.includes('pink') || color.includes('red')) return 'pink_background';
+             if (color.includes('purple')) return 'purple_background';
+             return 'gray_background';
+         };
+
          if (selectedSections.length > 0) {
               // 1. Export grouped by section
               const processedCardIds = new Set();
@@ -4636,11 +4657,18 @@
                        // Sort and Add Cards
                        cardsInSection.sort((a, b) => (a.y - b.y) || (a.x - b.x));
                        cardsInSection.forEach(card => {
+                           // Spacer for spacing
                            blocks.push({
                                object: 'block',
                                type: 'paragraph',
-                               paragraph: {
-                                    rich_text: [{ type: 'text', text: { content: (card.text || '').replace(/<br\s*\/?>/gi, '\n') } }] 
+                               paragraph: { rich_text: [{ type: 'text', text: { content: '\u00A0' } }] }
+                           });
+                           blocks.push({
+                               object: 'block',
+                               type: 'callout',
+                               callout: {
+                                   rich_text: [{ type: 'text', text: { content: (card.text || '').replace(/<br\s*\/?>/gi, '\n') } }],
+                                   color: getNotionColor(card.bg)
                                }
                            });
                            processedCardIds.add(card.id);
@@ -4663,11 +4691,18 @@
              
              manualCards.sort((a, b) => (a.y - b.y) || (a.x - b.x));
              manualCards.forEach(card => {
+                 // Spacer for spacing
                  blocks.push({
                      object: 'block',
                      type: 'paragraph',
-                     paragraph: {
-                         rich_text: [{ type: 'text', text: { content: (card.text || '').replace(/<br\s*\/?>/gi, '\n') } }]
+                     paragraph: { rich_text: [{ type: 'text', text: { content: '\u00A0' } }] }
+                 });
+                 blocks.push({
+                     object: 'block',
+                     type: 'callout',
+                     callout: {
+                         rich_text: [{ type: 'text', text: { content: (card.text || '').replace(/<br\s*\/?>/gi, '\n') } }],
+                         color: getNotionColor(card.bg) 
                      }
                  });
              });
@@ -9137,13 +9172,12 @@ _Italic text_ with _underscores_`;
           const buildHTML = () => {
              let html = `<h1>${inputName.value}</h1>`;
              notes.forEach(n => {
-                 html += `<hr><h3>${n.chatName || 'Note'}</h3>`;
-                 html += `<p style="color:#666; font-size:0.8em; margin-bottom:10px;">${new Date(n.timestamp).toLocaleString()}</p>`;
+                 html += `<hr>`;
                  // Use html property if available (for formatted content), otherwise convert text
                  if (n.html) {
-                     html += `<div style="margin-bottom:20px;">${n.html}</div>`;
+                     html += `<br><div style="margin-top:15px; padding-top:15px; margin-bottom:20px;">${n.html}</div>`;
                  } else {
-                     html += `<div style="margin-bottom:20px;">${this.simpleMarkdownToHtml(n.text)}</div>`;
+                     html += `<br><div style="margin-top:15px; padding-top:15px; margin-bottom:20px;">${this.simpleMarkdownToHtml(n.text)}</div>`;
                  }
                  if (n.comments && n.comments.length > 0) {
                      html += `<div style="background:#f9f9f9; padding:10px; border-left:3px solid #ccc; margin-top:10px;"><b>Comments:</b><ul>`;
@@ -9158,8 +9192,7 @@ _Italic text_ with _underscores_`;
          const buildPlainText = () => {
             let txt = '';
             notes.forEach(n => {
-                txt += `\n\n-------------------\n`;
-                txt += `${n.chatName || 'Note'} (${new Date(n.timestamp).toLocaleString()})\n\n`;
+                txt += `\n\n-------------------\n\n`;
                 txt += n.text + '\n';
                 if (n.comments && n.comments.length > 0) {
                     txt += '\nComments:\n' + n.comments.map(c => '- ' + c).join('\n');
