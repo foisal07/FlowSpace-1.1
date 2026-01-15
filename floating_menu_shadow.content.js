@@ -459,12 +459,12 @@
             <polyline points="12 6 12 12 16 14"></polyline>
         </svg>`;
         
-      // Visual Canvas -> Image
+      // Visual Canvas -> Whiteboard
       const svgVisual = `
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-          <circle cx="8.5" cy="8.5" r="1.5"></circle>
-          <polyline points="21 15 16 10 5 21"></polyline>
+          <rect x="3" y="4" width="18" height="14" rx="2"></rect>
+          <path d="M8 21h8"></path>
+          <path d="M12 18v3"></path>
         </svg>`;
       
       // Chat Manager -> Folder
@@ -5468,24 +5468,13 @@
                    const x = (e.clientX - vRect.left - state.panX) / state.scale;
                    const y = (e.clientY - vRect.top - state.panY) / state.scale;
                    
-                   // Placeholder text with formatting instructions
-                   const placeholderText = `📝 Text Formatting Guide:
-
-# Use # for Heading
-## Use ## for Subheading
-
-Write your paragraph text here...
-
-• Use • for bullet points
-• Another bullet point
-
-**Bold text** with **asterisks**
-_Italic text_ with _underscores_`;
+                   // Placeholder text with formatting instructions - REMOVED
+                   const placeholderText = "";
                    
                    const newCard = {
                         id: Date.now().toString(),
                         text: placeholderText,
-                        type: 'text',
+                        type: 'comment',
                         x: x, 
                         y: y
                    };
@@ -6815,35 +6804,39 @@ _Italic text_ with _underscores_`;
                  user-select: none;
                  /* overflow: hidden; */
               `;
-         } else if (data.type === 'text') {
-             // Section-style Text Box (FigJam style, resizable)
-             const textCol = '#ffffff'; // Always white text
-             const bgCol = isDark ? 'rgba(30,30,30,0.95)' : 'rgba(40,40,40,0.95)';
-             const borderCol = isDark ? '#555' : '#666';
-             const width = data.width || 300;
-             const height = data.height || 150;
-             cssText = `
-                position: absolute;
-                left: ${data.x}px; 
-                top: ${data.y}px;
-                width: ${width}px;
-                height: ${height}px;
-                min-width: 150px;
-                min-height: 80px;
-                background: ${bgCol};
-                border: 2px solid ${borderCol};
-                border-radius: 8px;
-                padding: 16px;
-                z-index: 2;
-                color: ${textCol};
-                font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                font-size: 14px;
-                line-height: 1.6;
-                cursor: text;
-                white-space: pre-wrap;
-                overflow: auto;
-                user-select: none; /* Prevent selection while dragging */
-             `;
+          } else if (data.type === 'text') {
+              // FigJam-style Text Input (Minimal)
+              const textCol = isDark ? '#ffffff' : '#000000';
+              const width = data.width || 300;
+              const height = data.height || 'auto'; // Auto allows fitting content? Or fixed default?
+              // Using fixed height with scroll is safer for the existing resize logic, but auto is better for "text on canvas".
+              // Existing resize logic handles fixed px. Let's keep height numeric if set, else auto?
+              // data.height usually set.
+              
+              cssText = `
+                 position: absolute;
+                 left: ${data.x}px; 
+                 top: ${data.y}px;
+                 width: ${width}px;
+                 height: auto;
+                 min-width: 50px;
+                 min-height: ${data.height || 150}px;
+                 background: transparent;
+                 border: 2px solid transparent; 
+                 border-radius: 4px;
+                 padding: 8px;
+                 z-index: 2;
+                 color: ${textCol};
+                 caret-color: ${textCol}; /* Ensure blinking cursor is visible */
+                 font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                 font-size: 16px; 
+                 line-height: 1.5;
+                 cursor: text;
+                 white-space: pre-wrap;
+                 overflow: visible; /* Grow with content, no scrollbar */
+                 user-select: none;
+                 outline: none;
+              `;
          } else {
              // FigJam Comment Styling
              const bg = isDark ? '#1e1e1e' : '#ffffff'; 
@@ -6891,6 +6884,9 @@ _Italic text_ with _underscores_`;
                    if(saveNoteBtn) saveNoteBtn.style.opacity = '1';
                    const selBtn = card.querySelector('.card-select-btn');
                    if(selBtn && !selectedManualIds.has(data.id)) selBtn.style.opacity = '1';
+                   
+                   // Text Tool Hover Border
+                   if (data.type === 'text') card.style.borderColor = isDark ? '#555' : '#ccc';
                };
                card.onmouseleave = () => {
                    const btn = card.querySelector('.remove-card');
@@ -6907,6 +6903,9 @@ _Italic text_ with _underscores_`;
                    if(saveNoteBtn) saveNoteBtn.style.opacity = '0';
                    const selBtn = card.querySelector('.card-select-btn');
                    if(selBtn && !selectedManualIds.has(data.id)) selBtn.style.opacity = '0';
+                   
+                   // Text Tool Hover Border Reset
+                   if (data.type === 'text') card.style.borderColor = 'transparent';
                    
                    const menu = card.querySelector('.color-palette-menu');
                    if(menu) menu.style.display = 'none'; // Close menu on leave
@@ -7581,10 +7580,11 @@ _Italic text_ with _underscores_`;
                        
                        const onResize = (ev) => {
                            const newW = Math.max(150, startW + (ev.clientX - startX) / state.scale);
-                           const newH = Math.max(80, startH + (ev.clientY - startY) / state.scale);
+                           const newH = Math.max(50, startH + (ev.clientY - startY) / state.scale);
                            
                            card.style.width = newW + 'px';
-                           card.style.height = newH + 'px';
+                           card.style.minHeight = newH + 'px'; // Update min-height for auto-grow
+                           
                            data.width = newW;
                            data.height = newH;
                        };

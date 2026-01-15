@@ -259,7 +259,7 @@
     const flowDocBtn = document.createElement('button');
     flowDocBtn.className = 'cgpt-edit-flowdoc-btn ' + BTN_CLASS;
     flowDocBtn.innerHTML = `
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="color: #10a37f;">
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
         <polyline points="14 2 14 8 20 8"></polyline>
       </svg>
@@ -270,9 +270,9 @@
       align-items: center;
       gap: 4px;
       padding: 6px 10px;
-      background: #3b82f6;
-      color: white;
-      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary, #ececec);
+      border: 1px solid rgba(255,255,255,0.1);
       border-radius: 6px;
       cursor: pointer;
       font-size: 13px;
@@ -300,7 +300,7 @@
     const exportBtn = document.createElement('button');
     exportBtn.className = 'cgpt-edit-export-btn ' + BTN_CLASS;
     exportBtn.innerHTML = `
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="color: #10a37f;">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
         <polyline points="17 8 12 3 7 8"></polyline>
         <line x1="12" y1="3" x2="12" y2="15"></line>
@@ -312,9 +312,9 @@
       align-items: center;
       gap: 4px;
       padding: 6px 10px;
-      background: #8b5cf6;
-      color: white;
-      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary, #ececec);
+      border: 1px solid rgba(255,255,255,0.1);
       border-radius: 6px;
       cursor: pointer;
       font-size: 13px;

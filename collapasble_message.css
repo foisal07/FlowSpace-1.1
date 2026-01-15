@@ -134,9 +134,9 @@
 }
 
 .cgpt-edit-flowdoc-btn:hover {
-  background: #2563eb !important;
+  background: rgba(255, 255, 255, 0.12) !important;
 }
 
 .cgpt-edit-export-btn:hover {
-  background: #7c3aed !important;
+  background: rgba(255, 255, 255, 0.12) !important;
 }
