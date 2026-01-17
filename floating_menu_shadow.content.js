@@ -956,6 +956,116 @@
             };
             
             menu.appendChild(sendBtn);
+
+            // --- Save to Notes Button ---
+            const saveBtn = document.createElement('button');
+            saveBtn.title = 'Save to Notes';
+            // Save Note SVG (from chat window)
+            saveBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>`;
+            saveBtn.style.cssText = sendBtn.style.cssText; // Reuse basic styles
+            saveBtn.onmouseenter = () => { saveBtn.style.background = isDark ? '#444' : '#f0f0f0'; saveBtn.style.color = isDark ? '#fff' : '#333'; };
+            saveBtn.onmouseleave = () => { saveBtn.style.background = 'transparent'; saveBtn.style.color = isDark ? '#aaa' : '#666'; };
+            
+            saveBtn.onclick = (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                const selText = window.getSelection().toString().trim();
+                if (!selText) return;
+                
+                const menuRect = menu.getBoundingClientRect();
+                // Reuse showSaveContextPopup (assuming available on `this`)
+                // Pass null for messageId since it's from doc
+                if (typeof this.showSaveContextPopup === 'function') {
+                    this.showSaveContextPopup(menuRect, selText, null);
+                    menu.style.display = 'none'; 
+                    window.getSelection().removeAllRanges();
+                } else {
+                    console.warn('[NavGPT] showSaveContextPopup not found');
+                }
+            };
+            menu.appendChild(saveBtn);
+
+            // --- Sticky Note Button ---
+            const stickyBtn = document.createElement('button');
+            stickyBtn.title = 'Create Sticky Note';
+            // Sticky Note SVG (File+Plus style)
+            stickyBtn.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"></path>
+               <path d="M14 2v6h6"></path>
+               <line x1="12" y1="18" x2="12" y2="12"></line>
+               <line x1="9" y1="15" x2="15" y2="15"></line>
+            </svg>`;
+            stickyBtn.style.cssText = sendBtn.style.cssText;
+            stickyBtn.onmouseenter = () => { stickyBtn.style.background = isDark ? '#444' : '#f0f0f0'; stickyBtn.style.color = isDark ? '#fff' : '#333'; };
+            stickyBtn.onmouseleave = () => { stickyBtn.style.background = 'transparent'; stickyBtn.style.color = isDark ? '#aaa' : '#666'; };
+            
+            stickyBtn.onclick = (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                const selText = window.getSelection().toString().trim();
+                if (!selText) return;
+
+                // Sticky Creation Logic
+                 // Check if Visual Overlay is active
+                const overlay = document.getElementById('cgpt-visual-overlay');
+                if (overlay && overlay.style.display !== 'none') {
+                     const rect = menu.getBoundingClientRect();
+                     document.dispatchEvent(new CustomEvent('cgpt-create-sticky-request', { 
+                         detail: { text: selText, x: rect.left, y: rect.top } 
+                     }));
+                     menu.style.display = 'none';
+                     window.getSelection().removeAllRanges();
+                     return;
+                }
+
+                // Fallback / Offline Logic
+                // Get CID helper if available, else regex
+                let cid = 'default';
+                const m = window.location.href.match(/\/c\/([a-z0-9-]{36})/);
+                if(m) cid = m[1];
+
+                const safeText = selText.replace(/\n/g, '<br>');
+                const key = `cgpt-visual-${cid}`;
+                
+                chrome.storage.local.get([key], (result) => {
+                    let state = result[key] || {};
+                    if (!state.manualCards) state.manualCards = [];
+
+                    // Smart Placement
+                    const BOX_W = 260; const BOX_H = 260;
+                    const startX = 100; const startY = 100;
+                    let cx = startX; let cy = startY;
+                    let attempts = 0;
+                    const existing = state.manualCards.map(c => ({x: parseFloat(c.x), y: parseFloat(c.y)}));
+                    
+                    while (attempts < 50) {
+                         const isClear = !existing.some(p => Math.abs(p.x - cx) < BOX_W && Math.abs(p.y - cy) < BOX_H);
+                         if (isClear) break;
+                         const radius = Math.floor(attempts / 8) + 1;
+                         const angle = (attempts % 8) * (Math.PI / 4);
+                         const dist = radius * 260;
+                         cx = startX + Math.cos(angle) * dist;
+                         cy = startY + Math.sin(angle) * dist;
+                         attempts++;
+                    }
+
+                    const newItem = {
+                        id: Date.now().toString(),
+                        text: safeText,
+                        x: cx, y: cy,
+                        type: 'sticky'
+                    };
+                    
+                    state.manualCards.push(newItem);
+                    chrome.storage.local.set({ [key]: state }, () => {
+                        document.dispatchEvent(new CustomEvent('cgpt-visual-update-request', { detail: { cid } }));
+                        if(typeof showToast === 'function') showToast('Sticky note created');
+                        menu.style.display = 'none';
+                        window.getSelection().removeAllRanges();
+                    });
+                });
+            };
+            menu.appendChild(stickyBtn);
             document.body.appendChild(menu);
         }
         
@@ -998,19 +1108,32 @@
     
     const showToast = (message) => {
         const toast = document.createElement('div');
-        toast.style.cssText = `
-            position: fixed; top: 30px; left: 50%; transform: translateX(-50%);
-            background: #333; color: white; padding: 12px 24px; border-radius: 8px;
-            font-size: 14px; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-            z-index: 2147483647; opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
-            font-family: -apple-system, sans-serif;
+        // Blue tick icon (monochrome style with blue accent)
+        toast.innerHTML = `
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+                <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>${message}</span>
         `;
-        toast.textContent = message;
+        toast.style.cssText = `
+            position: fixed; top: 24px; left: 50%; transform: translateX(-50%) translateY(-10px);
+            background: #ffffff; color: #171717; padding: 10px 18px; border-radius: 99px;
+            font-size: 14px; font-weight: 500; box-shadow: 0 10px 30px rgba(0,0,0,0.15), 0 0 0 1px rgba(0,0,0,0.05);
+            z-index: 2147483647; opacity: 0; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex; align-items: center; gap: 10px; pointer-events: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        `;
         document.body.appendChild(toast);
-        void toast.offsetHeight;
-        toast.style.opacity = '1';
+        
+        // Animation
+        requestAnimationFrame(() => {
+            toast.style.opacity = '1';
+            toast.style.transform = 'translateX(-50%) translateY(0)';
+        });
+        
         setTimeout(() => {
             toast.style.opacity = '0';
+            toast.style.transform = 'translateX(-50%) translateY(-10px)';
             setTimeout(() => toast.remove(), 300);
         }, 3000);
     };
@@ -2674,20 +2797,31 @@
 
     const showToast = (text) => {
         const t = document.createElement('div');
-        t.innerText = text;
-        const isDark = isDarkTheme();
+        // Blue tick icon
+        t.innerHTML = `
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+                <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>${text}</span>
+        `;
         t.style.cssText = `
-            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
-            background: #10a37f; color: #fff;
-            padding: 8px 16px; border-radius: 6px;
-            font-size: 14px; z-index: 2147483647 !important;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-            opacity: 0; transition: opacity 0.3s;
+            position: fixed; top: 24px; left: 50%; transform: translateX(-50%) translateY(-10px);
+            background: #ffffff; color: #171717; padding: 10px 18px; border-radius: 99px;
+            font-size: 14px; font-weight: 500; box-shadow: 0 10px 30px rgba(0,0,0,0.15), 0 0 0 1px rgba(0,0,0,0.05);
+            z-index: 2147483647; opacity: 0; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex; align-items: center; gap: 10px; pointer-events: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         `;
         document.body.appendChild(t);
-        requestAnimationFrame(() => t.style.opacity = '1');
+        
+        requestAnimationFrame(() => {
+            t.style.opacity = '1';
+            t.style.transform = 'translateX(-50%) translateY(0)';
+        });
+        
         setTimeout(() => {
             t.style.opacity = '0';
+            t.style.transform = 'translateX(-50%) translateY(-10px)';
             setTimeout(() => t.remove(), 300);
         }, 2000);
     };
@@ -4120,24 +4254,35 @@
       const showToast = (message, duration = 3000) => {
           
           const toast = document.createElement('div');
-          toast.style.cssText = `
-              position: fixed; top: 30px; left: 50%; transform: translateX(-50%);
-              background: #333; color: white; padding: 12px 24px; border-radius: 8px;
-              font-size: 14px; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-              z-index: 2147483647; opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
-              font-family: -apple-system, sans-serif;
+          // Blue tick icon
+          toast.innerHTML = `
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+                <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>${message}</span>
           `;
-          toast.textContent = message;
+          toast.style.cssText = `
+              position: fixed; top: 24px; left: 50%; transform: translateX(-50%) translateY(-10px);
+              background: #ffffff; color: #171717; padding: 10px 18px; border-radius: 99px;
+              font-size: 14px; font-weight: 500; box-shadow: 0 10px 30px rgba(0,0,0,0.15), 0 0 0 1px rgba(0,0,0,0.05);
+              z-index: 2147483647; opacity: 0; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+              display: flex; align-items: center; gap: 10px; pointer-events: none;
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          `;
           document.body.appendChild(toast); // Append to body to ensure visibility
           
           // Force reflow
           void toast.offsetHeight;
           
           // Animate in
-          toast.style.opacity = '1';
+          requestAnimationFrame(() => {
+              toast.style.opacity = '1';
+              toast.style.transform = 'translateX(-50%) translateY(0)';
+          });
           
           setTimeout(() => {
               toast.style.opacity = '0';
+              toast.style.transform = 'translateX(-50%) translateY(-10px)';
               setTimeout(() => toast.remove(), 300);
           }, duration);
       };

@@ -780,27 +780,32 @@
   }
 
   function showToast(text) {
-      let host = document.getElementById('cgpt-toast-host');
-      if (!host) {
-        host = document.createElement('div');
-        host.id = 'cgpt-toast-host';
-        host.style.cssText = 'position:fixed; left:50%; top:20px; transform:translateX(-50%); z-index:2147483647; pointer-events:none;';
-        document.documentElement.appendChild(host);
-      }
       const toast = document.createElement('div');
-      toast.textContent = text;
-      toast.style.cssText = 'background:rgba(30,30,30,0.95); color:#fff; padding:8px 16px; border-radius:6px; box-shadow:0 6px 16px rgba(0,0,0,0.3); font-size:14px; margin-top:8px; pointer-events:auto; border:1px solid rgba(255,255,255,0.1); opacity:0; transform:translateY(-10px); transition:all 0.2s ease;';
-      host.appendChild(toast);
+      // Blue tick icon
+      toast.innerHTML = `
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+            <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        <span>${text}</span>
+      `;
+      toast.style.cssText = `
+          position: fixed; top: 24px; left: 50%; transform: translateX(-50%) translateY(-10px);
+          background: #ffffff; color: #171717; padding: 10px 18px; border-radius: 99px;
+          font-size: 14px; font-weight: 500; box-shadow: 0 10px 30px rgba(0,0,0,0.15), 0 0 0 1px rgba(0,0,0,0.05);
+          z-index: 2147483647; opacity: 0; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+          display: flex; align-items: center; gap: 10px; pointer-events: none;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      `;
+      document.body.appendChild(toast);
       
-      // Animate in
       requestAnimationFrame(() => {
           toast.style.opacity = '1';
-          toast.style.transform = 'translateY(0)';
+          toast.style.transform = 'translateX(-50%) translateY(0)';
       });
 
       setTimeout(() => {
         toast.style.opacity = '0';
-        toast.style.transform = 'translateY(-10px)';
+        toast.style.transform = 'translateX(-50%) translateY(-10px)';
         setTimeout(() => toast.remove(), 200);
       }, 2000);
   }
